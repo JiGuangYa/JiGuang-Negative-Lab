@@ -105,6 +105,7 @@ struct HistoryBackupTests {
         current.record = record
         current.sourceCrop = NormalizedRect(x: 0.1, y: 0.2, width: 0.6, height: 0.7)
         current.sourceFrameIndex = 3
+        current.sourceSHA256 = String(repeating: "a", count: 64)
         current.adjustments.exposure = 0.5
         old.adjustments.exposure = -0.5
         let rollID = UUID()
@@ -121,7 +122,16 @@ struct HistoryBackupTests {
         #expect(restored.record == current.record)
         #expect(restored.sourceCrop == current.sourceCrop)
         #expect(restored.sourceFrameIndex == current.sourceFrameIndex)
+        #expect(restored.sourceSHA256 == current.sourceSHA256)
         #expect(restored.adjustments.exposure == old.adjustments.exposure)
+
+        // Recording a baseline alone must not make an older backup look changed.
+        var baselined = old
+        baselined.sourceSHA256 = String(repeating: "b", count: 64)
+        let unchanged = try #require(RollHistoryPreview(
+            roll: FilmRoll(id: rollID, name: "Roll", assets: [baselined]),
+            backup: backup, allIDs: [baselined.id], looks: []))
+        #expect(unchanged.count == 0 && unchanged.after.assets.first?.sourceSHA256 == baselined.sourceSHA256)
 
         // Lost notes come back.
         let emptied = FilmRoll(id: rollID, name: "Roll", assets: [old])

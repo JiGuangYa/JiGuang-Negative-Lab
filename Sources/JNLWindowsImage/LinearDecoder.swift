@@ -18,7 +18,7 @@ extension WindowsImageDecoder {
             if raw { jnl_raw_close(&scan) } else { jnl_scan_close(&scan) }
         }
         let size = limit.map { UInt32(clamping: max(1, $0)) } ?? 0
-        let result = url.path.withCString(encodedAs: UTF16.self) {
+        let result = WindowsFile.withCodecPath(url) {
             raw ? jnl_raw_open($0, size, &scan) : jnl_scan_open($0, size, &scan)
         }
         if result != 0 {
@@ -46,7 +46,8 @@ extension WindowsImageDecoder {
     /// Pass the asset's optional orientation explicitly when opening a saved
     /// RAW. nil reproduces the legacy double orientation. New imports use sensor.
     package static func decode(
-        url: URL, maxDimension: Int?, rawSourceOrientation: RAWSourceOrientation? = .sensor
+        url: URL, maxDimension: Int?, rawSourceOrientation: RAWSourceOrientation? = .sensor,
+        legacyDNGPreview: Bool = false
     ) throws -> (LinearImage, ImageMetadata) {
         try withScan(url, limit: maxDimension) { scan, raw in
             let width = Int(scan.width), height = Int(scan.height)
@@ -64,7 +65,8 @@ extension WindowsImageDecoder {
                 let result = pixels.withMemoryRebound(to: Float.self) { buffer -> Int32 in
                     if raw {
                         return clipping.withUnsafeMutableBufferPointer { mask in
-                            jnl_raw_read(&scan, buffer.baseAddress, mask.baseAddress, rawSourceOrientation == nil ? 1 : 0)
+                            jnl_raw_read(&scan, buffer.baseAddress, mask.baseAddress,
+                                         rawSourceOrientation == nil ? 1 : 0, legacyDNGPreview ? 1 : 0)
                         }
                     }
                     return infrared.withUnsafeMutableBufferPointer { plane in
@@ -124,5 +126,29 @@ private extension JNLScan {
             focalLengthMM: positive(focal), apertureFNumber: positive(aperture),
             exposureTimeSeconds: positive(shutter), isoSpeed: positive(iso),
             sourceOrientation: Int(orientation), capturedAt: captured, mayHaveInfraredChannel: infrared != 0)
+    }
+}
+
+extension WindowsImageDecoder {
+    /// Only the requested, non-resampled rectangle is converted to linear
+    /// sRGB. Keep the stream and all of its COM objects on this thread.
+    package static func proof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, LinearImage) {
+        guard !jpeg.isEmpty, let count = UInt32(exactly: jpeg.count) else {
+            throw WindowsImageDecoderError.invalidDecodedBuffer
+        }
+        return try jpeg.withUnsafeBytes { bytes in
+            var scan = JNLScan()
+            defer { jnl_scan_close(&scan) }
+            let opened = jnl_proof_open(bytes.bindMemory(to: UInt8.self).baseAddress, count, &scan)
+            guard opened == 0 else { throw WindowsImageDecoderError.windowsImagingFailure(opened) }
+            let crop = try ExportProofCrop(width: Int(scan.width), height: Int(scan.height), x: x, y: y)
+            var pixels = [SIMD4<Float>](repeating: .zero, count: crop.width * crop.height)
+            let result = pixels.withUnsafeMutableBytes {
+                jnl_proof_read(&scan, UInt32(crop.left), UInt32(crop.top), UInt32(crop.width), UInt32(crop.height),
+                               $0.bindMemory(to: Float.self).baseAddress)
+            }
+            guard result == 0 else { throw WindowsImageDecoderError.windowsImagingFailure(result) }
+            return try (crop, LinearImage(width: crop.width, height: crop.height, pixels: pixels))
+        }
     }
 }

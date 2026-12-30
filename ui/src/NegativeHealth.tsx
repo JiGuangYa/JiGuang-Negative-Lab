@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Checkmark16Regular, ChevronRight12Regular, Copy16Regular, Eyedropper16Regular } from '@fluentui/react-icons'
 import type { StudioCommand } from './bridge/generated/studio'
 import { execute } from './commands'
+import { CopyCheckButton } from './CopyCheck'
 import { B } from './design/Controls'
 import { studioText, t } from './i18n'
 import { command, fail, useUI, held } from './store'
@@ -73,6 +74,7 @@ export function NegativePanel() {
               </>
             )}
           </div>
+          <div className={s.actions}><CopyCheckButton /></div>
           {figures && <p>{t('negative.camera')}</p>}
         </div>
       )}

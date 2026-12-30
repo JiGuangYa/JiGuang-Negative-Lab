@@ -4,17 +4,19 @@ import { click, feature, load } from './helpers'
 const rolls = '[data-feature="library.roll"]'
 
 test('shows how far an import has come and cancels it without a trace', async ({ page }) => {
-  await load(page, 'lang=en&slow=900')
+  await load(page, 'lang=en&slow=900', 'paused')
   const before = await page.locator(rolls).count()
   const progress = feature(page, 'shell.import-progress')
   await click(page, 'shell.import')
   await expect(progress).toContainText('Looking for photos…')
+  await page.clock.runFor(900)
   await expect(progress).toContainText(/Scan_00\d\.tif\d \/ 3/)
   await expect(feature(page, 'shell.import').first()).toBeDisabled()
   // The library stays at hand meanwhile.
   await page.locator('[data-feature="contact.select"]').nth(2).click()
   await expect(feature(page, 'preview.status')).toContainText('KAM_003')
   await click(page, 'shell.cancel-import')
+  await page.clock.resume()
   await expect(progress).toHaveCount(0)
   await expect(page.getByRole('status').filter({ hasText: 'Import cancelled' })).toBeVisible()
   await expect(page.locator(rolls)).toHaveCount(before)
@@ -26,7 +28,7 @@ test('shows how far an import has come and cancels it without a trace', async ({
 })
 
 test('cancels from the menu and refuses a second import', async ({ page }) => {
-  await load(page, 'lang=en&slow=1500')
+  await load(page, 'lang=en&slow=1500', 'paused')
   await click(page, 'shell.import')
   await expect(feature(page, 'shell.import-progress')).toBeVisible()
   await page.locator('main').evaluate((main) => {
@@ -38,6 +40,7 @@ test('cancels from the menu and refuses a second import', async ({ page }) => {
   await page.keyboard.press('Escape')
   await page.locator('nav button').first().click()
   await page.getByRole('menuitem', { name: /Cancel import/ }).click()
+  await page.clock.resume()
   await expect(feature(page, 'shell.import-progress')).toHaveCount(0)
 })
 

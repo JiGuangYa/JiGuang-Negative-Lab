@@ -215,11 +215,15 @@ public enum DustDetector {
         let strongDepth = max(minimumDepth, sigmas * sigma)
         let weakDepth = max(2.5 * sigma, strongDepth * 0.45)
         let direction = options.polarity == .dark ? -1.0 : 1.0
-        let strongLimit = Float(median + direction * strongDepth)
+        // A faint speck can seed a search on a smooth surround. Keep the
+        // growth threshold unchanged so existing edges and radii stay put.
+        let seedDepth = options.channel == .visible ? strongDepth - 0.45 * minimumDepth : strongDepth
+        let strongLimit = Float(median + direction * seedDepth)
         let weakLimit = Float(median + direction * weakDepth)
 
         var visited = [Bool](repeating: false, count: values.count)
-        var defects: [(defect: DustDefect, score: Double)] = []
+        var defects: [(defect: DustDefect, score: Double, peakCell: Int?)] = []
+        var peaks = options.channel == .visible ? PeakDensity(width: width, height: height) : nil
         let maximumArea = 6 * (2 * radius + 1) * (2 * radius + 1)
         var stack: [Int] = []
         var members: [Int] = []
@@ -259,7 +263,11 @@ public enum DustDetector {
                 let depth = abs(median - mean)
                 // A lone pixel must be well clear of the noise to count.
                 if members.count == 1, abs(median - Double(strongest)) < strongDepth * 1.6 { continue }
+                var peakCell: Int?
                 if options.channel == .visible {
+                    let peak = abs(median - Double(strongest))
+                    let faint = peak < strongDepth
+                    if faint, members.count < 4 { continue }
                     // Without infrared, picture detail (text, edges, texture,
                     // small highlights) looks like dust. Keep only small,
                     // compact specks that stand alone on a smooth surround
@@ -271,22 +279,35 @@ public enum DustDetector {
                         ratio: ratio,
                         closingRadius: radius,
                         noise: sigma,
+                        faint: faint,
                         polarity: options.polarity
                     ) else { continue }
-                    if let rgb, !darkensChannelsAlike(members, width: width, rgb: rgb, polarity: options.polarity) { continue }
+                    // Coloured lights count as neighbours even when they
+                    // fail the opacity test themselves.
+                    if !hasSolidCore(members, ratio: ratio, median: median, peak: peak, floor: weakDepth) {
+                        peakCell = peaks?.record(x: x, y: y)
+                    }
+                    if let rgb, !darkensChannelsAlike(
+                        members, width: width, rgb: rgb, polarity: options.polarity,
+                        peakNoise: peakCell == nil ? nil : sigma
+                    ) { continue }
                 }
                 for defect in shapes(of: members, width: width, depth: depth, allowStrokes: options.channel == .infrared) {
                     let score = options.channel == .visible
                         ? depth / max(1, Double(defect.area).squareRoot())
                         : depth * Double(defect.area).squareRoot()
-                    defects.append((defect, score))
+                    defects.append((defect, score, peakCell))
                 }
             }
         }
-        if options.channel == .visible {
+        if let peaks {
+            defects.removeAll { candidate in
+                guard let cell = candidate.peakCell else { return false }
+                return peaks.isCrowded(cell)
+            }
             for line in visibleStrokes(values, width: width, bounds: bounds, sensitivity: sensitivity, noise: sigma, rgb: rgb,
                                        polarity: options.polarity) {
-                defects.append((line, line.depth * Double(line.area).squareRoot()))
+                defects.append((line, line.depth * Double(line.area).squareRoot(), nil))
             }
         }
         let visibleLimit = options.channel == .visible
@@ -465,6 +486,51 @@ public enum DustDetector {
         return max(1, 2 * deepest - 1)
     }
 
+    /// A point light tapers away from its peak. A speck can have a soft
+    /// rim but a broad, opaque centre. Squaring contrast above the growth
+    /// threshold gives faint rim pixels less influence than the centre.
+    private static func hasSolidCore(
+        _ members: [Int], ratio: [Float], median: Double, peak: Double, floor: Double
+    ) -> Bool {
+        guard members.count >= 5 else { return false }
+        let height = peak - floor
+        var core = 0, energy = 0.0
+        for index in members {
+            let excess = max(0, abs(Double(ratio[index]) - median) - floor)
+            if 2 * excess >= height { core += 1 }
+            energy += excess * excess
+        }
+        // A uniform ramp from zero to the peak has mean square height²/3.
+        // Require that much support and a resolved half-height core.
+        return core >= 5 && 3 * energy >= Double(members.count) * height * height
+    }
+
+    /// Count neighbouring peaks in constant time. Eight peaks in a 3×3
+    /// group of 96 px cells is over three times the visible proposal density.
+    /// A patch of ripples should not hide an isolated speck elsewhere.
+    private struct PeakDensity {
+        private let side = 96
+        private let stride: Int
+        private var counts: [Int]
+
+        init(width: Int, height: Int) {
+            // One empty cell on each side for the outermost votes.
+            stride = (width - 1) / side + 3
+            counts = Array(repeating: 0, count: stride * ((height - 1) / side + 3))
+        }
+
+        mutating func record(x: Int, y: Int) -> Int {
+            let cell = (y / side + 1) * stride + x / side + 1
+            for row in -1...1 {
+                let center = cell + row * stride
+                for i in (center - 1)...(center + 1) { counts[i] += 1 }
+            }
+            return cell
+        }
+
+        func isCrowded(_ cell: Int) -> Bool { counts[cell] >= 8 }
+    }
+
     /// A small, round, isolated dark speck: compact (not a line or a text
     /// stroke), much smaller than the closing window, and clearly deeper
     /// than the texture of the ring around it.
@@ -475,6 +541,7 @@ public enum DustDetector {
         ratio: [Float],
         closingRadius: Int,
         noise: Double,
+        faint: Bool,
         polarity: DustDetectionPolarity
     ) -> Bool {
         let count = Double(members.count)
@@ -535,6 +602,8 @@ public enum DustDetector {
         let ringMedian = HealSpotRenderer.median(ring)
         let ringSpread = 1.4826 * HealSpotRenderer.median(ring.map { abs($0 - ringMedian) })
         let ringRange = (ring.max() ?? ringMedian) - (ring.min() ?? ringMedian)
+        // The lower seed threshold is only for a locally smooth background.
+        if faint, ringRange > 0.04 { return false }
         let contrast = polarity == .dark ? ringMedian - inside : inside - ringMedian
         // A real speck has no continuation beyond its compact boundary. A
         // branch, wire or letter stroke usually crosses several of these
@@ -556,7 +625,7 @@ public enum DustDetector {
     /// Opaque dust blocks every wavelength alike; coloured picture detail
     /// darkens one channel much more than another.
     static func darkensChannelsAlike(
-        _ members: [Int], width: Int, rgb: HealRaster, polarity: DustDetectionPolarity = .dark
+        _ members: [Int], width: Int, rgb: HealRaster, polarity: DustDetectionPolarity, peakNoise: Double?
     ) -> Bool {
         var inside = SIMD3<Double>(repeating: 0)
         var minX = Int.max
@@ -598,6 +667,9 @@ public enum DustDetector {
             )
         let strongest = drops.max()
         guard strongest > 0 else { return false }
+        // A small peak has little shape evidence. Require proportional
+        // attenuation within the measured grain of the scan.
+        if let peakNoise, strongest - drops.min() > max(4 * peakNoise, 0.12 * strongest) { return false }
         return drops.min() / strongest >= 0.4
     }
 

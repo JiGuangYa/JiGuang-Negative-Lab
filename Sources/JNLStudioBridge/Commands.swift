@@ -39,6 +39,9 @@ extension StudioBridge {
         case .cropDrag:
             try dragCrop(read(CropDragCommand.self))
         case .resetGeometry: try run(.resetGeometry)
+        case .firstRoll:
+            let c = try read(FirstRollCommand.self)
+            s.followFirstRoll(c.hint, c.action)
         case .prepareExport:
             let c = try read(PrepareExportCommand.self)
             if let id = c.reveal { s.revealLastExport(of: id) }
@@ -51,8 +54,26 @@ extension StudioBridge {
         case .checkExport:
             let c = try read(CheckExportCommand.self)
             if let policy = c.sameName { s.exportSameName = policy }
-            s.checkExport(recipe: c.recipe, folder: try path(c.folder))
-        case .cancelExport: s.cancelExportSetup()
+            if c.chooseFolder == true {
+                guard s.chooseExportDestinationFolder(forDraft: true) else { return }
+                if s.isShowingExportSetup { s.checkExport(recipe: c.recipe, folder: s.exportSetupFolder) }
+                publish()
+            } else {
+                s.checkExport(recipe: c.recipe, folder: try exportFolder(c.folder))
+            }
+        case .exportProof:
+            let c = try read(ExportProofCommand.self)
+            guard let recipe = c.recipe else { s.cancelExportProof(token: c.token); return }
+            guard s.isShowingExportSetup, let id = c.assetID, id == s.exportDraftAssets.first?.id,
+                  let asset = s.asset(id: id), renderRevision(for: asset) == c.renderRevision,
+                  recipe.normalized.format == .jpeg, let x = c.x, let y = c.y,
+                  (0...1).contains(x), (0...1).contains(y) else { throw StudioError.invalid }
+            s.requestExportProof(token: c.token, recipe: recipe, x: x, y: y)
+        case .cancelExport:
+            if try read(CancelExportCommand.self).settings == true {
+                s.cancelExportSettings()
+                publish()
+            } else { s.cancelExportSetup() }
         case .contactSheet:
             let c = try read(ContactSheetCommand.self)
             if let recipe = c.recipe { s.contactSheetRecipe = recipe.normalized }
@@ -66,8 +87,19 @@ extension StudioBridge {
             }
         case .photoPrint:
             let c = try read(PhotoPrintCommand.self)
-            if let settings = c.settings { s.photoPrintSettings = settings.normalized }
+            guard c.token == s.photoPrint?.sequence?.token else { throw StudioError.invalid }
+            if let settings = c.settings, c.token == nil { s.photoPrintSettings = settings.normalized }
             switch c.action {
+            case .compose: try run(.composeFrames)
+            case .earlier, .later:
+                guard let frame = c.frame else { throw StudioError.invalid }
+                s.moveSequenceFrame(frame, earlier: c.action == .earlier)
+            case .changeSequence:
+                guard let options = c.sequence, options.valid else { throw StudioError.invalid }
+                s.changeSequence(options, group: c.group)
+            case .undoSequence: s.undoSequenceChange()
+            case .exportSequence: s.exportSequence()
+            case .printSequence: s.printSequence(margin: c.margin ?? s.photoPrintSettings.margin)
             case .open: try run(.printPhotos)
             case .print: s.printPhotos()
             case .cancel: s.cancelPhotoPrint()
@@ -107,6 +139,16 @@ extension StudioBridge {
                 guard let numbering = c.numbering else { throw StudioError.invalid }
                 s.numberFrames(numbering)
             case .import: s.importFrameLog()
+            case .reviewImport:
+                guard let preview = s.frameLog?.preview,
+                      [c.offset != nil, c.overwrite != nil, c.id != nil].count(where: { $0 }) == 1,
+                      c.offset.map({ preview.offset != nil && (-preview.offsetLimit...preview.offsetLimit).contains($0) }) ?? true,
+                      c.id.map({ id in preview.matches.contains { $0.id == id && $0.enabled } }) ?? true else { throw StudioError.invalid }
+                s.reviewFrameImport(offset: c.offset, overwrite: c.overwrite, toggle: c.id)
+            case .applyImport:
+                guard let id = c.id, let preview = s.frameLog?.preview, preview.id == id, preview.changed > 0 else { throw StudioError.invalid }
+                s.applyFrameImport(id)
+            case .cancelImport: s.cancelFrameImport()
             case .export: s.exportFrameLog()
             }
         case .words:
@@ -238,6 +280,15 @@ extension StudioBridge {
             case .all: s.includeAllFixedDust(c.value == true)
             case .apply: s.applyFixedDust()
             case .close: s.endFixedDust()
+            }
+        case .copyCheck:
+            let action = try read(CopyCheckCommand.self).action
+            guard action == .open || action == .latest || s.copyCheck != nil else { throw StudioError.invalid }
+            switch action {
+            case .open, .latest: s.openCopyCheck(tethered: action == .latest)
+            case .focus, .blank: s.measureCopy(blank: action == .blank)
+            case .cancel: s.cancelCopyCheck()
+            case .close: s.closeCopyCheck()
             }
         case .lightCheck:
             let c = try read(LightCheckCommand.self)
@@ -405,7 +456,7 @@ extension StudioBridge {
             switch c.action {
             case .chooseSource:
                 guard let id = c.sourceID else { throw StudioError.invalid }
-                s.measureFilmEdgeSource(id)
+                s.measureFilmEdgeSource(id, format: c.format ?? .perforated35)
             case .clearSource: s.removeFilmEdgeSource()
             case .setChoice:
                 guard let choice = c.choice else { throw StudioError.invalid }
@@ -455,11 +506,30 @@ extension StudioBridge {
             case .last: try run(.last)
             case .play: if s.lightbox?.isPlaying != true { try run(.slideshow) }
             case .pause: if s.lightbox?.isPlaying == true { try run(.slideshow) }
-            case .compare: try run(.compare)
+            case .compare:
+                // Neither end of a delayed press may toggle a new view or the workspace.
+                guard let box = s.lightbox, c.id == nil || c.id == box.viewID else { return }
+                try run(.compare)
+                if c.id == nil { s.renewLightboxView() }
             case .settings:
                 guard let settings = c.settings, LightboxSettings.intervals.contains(settings.interval),
                       LightboxSettings.loupeScales.contains(settings.loupeScale) else { throw StudioError.invalid }
                 s.lightboxSettings = settings
+            }
+        case .videoExport:
+            let c = try read(VideoExportCommand.self)
+            switch c.action {
+            case .open:
+                s.beginSlideshowVideo(settings: c.settings ?? .init())
+            case .start:
+                let folder = c.folder.flatMap { URL(fileURLWithPath: $0, isDirectory: true) }
+                let ids = (c.rollID != nil || c.albumID != nil || c.ids != nil)
+                    ? s.videoSourceIDs(rollID: c.rollID, albumID: c.albumID, ids: c.ids) : nil
+                s.startSlideshowVideo(settings: c.settings, folder: folder, ids: ids)
+            case .cancel:
+                s.cancelSlideshowVideo()
+            case .retry:
+                s.startSlideshowVideo(settings: c.settings, ids: c.ids)
             }
         case .select:
             let c = try read(SelectCommand.self)
@@ -504,8 +574,10 @@ extension StudioBridge {
                 break
             }
             switch c.action {
-            case .create: try run(.newPhotoAlbum)
-            case .collect: try run(.albumFromSelection)
+            case .create, .collect:
+                let command: StudioCommand = c.action == .collect ? .albumFromSelection : .newPhotoAlbum
+                let stem = c.stem.map { String($0.prefix(SmartAlbum.nameLimit - 4)) }
+                guard s.perform(command, albumStem: stem) else { throw StudioError.invalid }
             case .rename: try run(.renameAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
             case .delete: try run(.deleteAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
             case .toggle: try run(.toggleAlbum(id()))
@@ -589,6 +661,19 @@ extension StudioBridge {
         case .restoreRoll: try run(.restoreRoll)
         case .empty: try run(.emptyTrash)
         case .cancelBatch: try run(.cancelBatch)
+        case .libraryCheck:
+            let c = try read(LibraryCheckCommand.self)
+            switch c.action {
+            case .start:
+                guard s.startLibraryCheck(rollID: c.rollID, checksums: c.checksums == true) else { throw StudioError.invalid }
+            case .apply:
+                guard let id = c.id, let change = c.change, s.libraryCheck?.id == id,
+                      s.libraryCheck?.phase == .ready else { throw StudioError.invalid }
+                if !s.applyLibraryCheck(id, change: change), s.libraryCheck?.phase != .stale { throw StudioError.invalid }
+            case .cancel, .close:
+                guard let id = c.id, s.libraryCheck?.id == id else { throw StudioError.invalid }
+                if c.action == .cancel { s.cancelLibraryCheck() } else { s.closeLibraryCheck() }
+            }
         case .archive:
             switch try read(ArchiveCommand.self).action {
             case .choose: s.chooseBackupFolder()
@@ -603,6 +688,27 @@ extension StudioBridge {
         case .copyPhotos: try run(.copyPhotos)
         case .externalEdit: try run(.externalEdit)
         case .stitch: try run(.stitch)
+        case .threeLight:
+            let c = try read(ThreeLightCommand.self)
+            switch c.action {
+            case .open: try run(.threeLight)
+            case .close:
+                guard let id = c.id, s.threeLightDraft?.id == id else { throw StudioError.invalid }
+                s.closeThreeLight()
+            case .combine:
+                guard let id = c.id, let orders = c.orders, let gains = c.gains,
+                      s.combineThreeLight(id, orders: orders, gains: gains) else { throw StudioError.invalid }
+            }
+        case .exposureBracket:
+            let c = try read(ExposureBracketCommand.self)
+            switch c.action {
+            case .open: try run(.exposureBracket)
+            case .close:
+                guard let id = c.id, s.exposureBracketDraft?.id == id else { throw StudioError.invalid }
+                s.closeExposureBracket()
+            case .combine:
+                guard let id = c.id, s.combineExposureBracket(id) else { throw StudioError.invalid }
+            }
         case .chooseEditor: s.chooseExternalEditor()
         case .dragOut:
             let c = try read(DragOutCommand.self)
@@ -698,6 +804,12 @@ extension StudioBridge {
         case .batch:
             if let id = try read(BatchCommand.self).rollID { await s.convertRoll(id) }
             else { try run(.batch) }
+        case .resolveImport:
+            let c = try read(ResolveImportCommand.self)
+            guard s.interruptedImport?.id == c.id, !s.isImporting, !s.isLibraryWriteProtected,
+                  c.discard || (s.interruptedImport?.canResume == true && !s.isBatchRunning)
+            else { throw StudioError.invalid }
+            await s.resolveImport(c.id, discard: c.discard)
         case .import:
             let c = try read(ImportCommand.self)
             guard !c.paths.isEmpty, !s.isBatchRunning else { throw StudioError.invalid }
@@ -751,6 +863,11 @@ extension StudioBridge {
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
             if let id = v.recentCommand { return s.rememberCommand(id) }
+            if v.pickSoftProof == true { s.chooseSoftProofProfile() }
+            if let proof = v.softProof {
+                s.setSoftProof(enabled: proof.enabled, profilePath: proof.profilePath,
+                               intent: proof.intent, gamutWarning: proof.gamutWarning)
+            }
             if let value = v.language { d.set(value.rawValue, forKey: "JNLLanguage") }
             if let layout = v.layout { d.set(try JSONEncoder().encode(layout), forKey: Self.layoutKey) }
             if let brush = v.brush { s.healBrushRadius = brush }
@@ -782,12 +899,21 @@ extension StudioBridge {
             let assets = c.ids.compactMap(s.asset(id:))
             guard assets.count == c.ids.count else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
-            let folder = try path(c.folder)
-            guard s.acceptExportFolder(folder) else { return }
-            s.exportDestinationFolder = folder
+            let folder = try exportFolder(c.folder)
+            if assets.isEmpty {
+                if let problem = s.saveExportSettings(c.recipe, folder: folder) {
+                    throw StudioError.localized("studio_error", problem)
+                }
+                publish()
+                return
+            }
+            if s.includesLinearDNG(c.recipe) {
+                guard s.isShowingExportSetup, c.ids == s.exportDraftAssets.map(\.id) else { throw StudioError.invalid }
+            }
+            guard s.useExportDestination(folder) else { return }
             s.exportRecipe = c.recipe.normalizedDraft
             if let policy = c.sameName { s.exportSameName = policy }
-            if !assets.isEmpty { s.enqueueExportDraft(photos: assets) }
+            s.enqueueExportDraft(photos: assets)
         case .queue:
             let c = try read(QueueCommand.self)
             switch c.action {
@@ -808,6 +934,13 @@ extension StudioBridge {
             case .readonly: s.keepLibraryReadOnly()
             }
         }
+    }
+
+    /// Keep the chosen URL through recipe changes. Inferring a path's type
+    /// again can synchronously probe a disconnected share on every keystroke.
+    private func exportFolder(_ text: String) throws -> URL {
+        if let folder = store.exportSetupFolder, folder.path == text { return folder }
+        return try path(text)
     }
 
     private func path(_ text: String?) throws -> URL {

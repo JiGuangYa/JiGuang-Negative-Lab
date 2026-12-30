@@ -19,14 +19,18 @@ package struct StudioPrompt {
     package var cancel = StudioMessage("studio.cancel", "取消")
     package var initialText: StudioMessage? = nil
     package var warning = false
+    /// File paths in selection order, including the linked path of a renamed copy.
+    package var candidates: [String]? = nil
 
     /// The reply for `alternative`. No name anyone types contains it.
     package static let alternativeAnswer = "\u{0}alternative"
+    /// Skipping matches and cancelling the entire import are different actions.
+    package static let cancelImportAnswer = "\u{0}cancelImport"
 }
 
 package enum StudioPanel {
     case safetyFolder(String, URL?)
-    case importPhotos, relink(String), exportFolder(URL?), watchedFolder(URL?), importLooks, importPresets, exportPreset(String), flatField
+    case importPhotos, relink(String), exportFolder(URL?), watchedFolder(URL?), importLooks, importPresets, exportPreset(String), flatField, softProofProfile
     case importTemplates, exportTemplate(String)
     case contactSheet(String), recipeCard(String), importRecipe
     case lightReport(String)
@@ -43,6 +47,8 @@ package protocol StudioPlatformServices: AnyObject {
     var defaultExportFolder: URL? { get }
     /// nil means cancellation. Accepting a confirmation returns an empty string.
     func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void)
+    /// Release a pending import question after an explicit cancel.
+    func cancelImportPrompt()
     func choose(_ panel: StudioPanel) -> [URL]
     /// Never replace another recovery copy, even if two saves share a timestamp.
     func preserveCopy(of original: URL, at destination: URL) throws
@@ -85,9 +91,12 @@ package protocol StudioPlatformServices: AnyObject {
     func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void)
     /// Where the window with the photo belongs. Nil closes it.
     func showSecondDisplay(on id: String?)
+    /// Native platform slideshow video encoder, when available.
+    var videoEncoder: (any StudioVideoEncoder)? { get }
 }
 
 package extension StudioPlatformServices {
+    func cancelImportPrompt() {}
     var sourceProbe: SourceProbe { SourceProbe() }
     var isInFront: Bool { true }
     func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void) { refused() }

@@ -9,6 +9,7 @@ import { albumFields, albumLimits, labels } from './bridge/generated/spec'
 import type { AlbumDraftState, SmartAlbum, SmartAlbumComparison, SmartAlbumField, SmartAlbumRule } from './bridge/generated/studio'
 import { albumField, needsValue } from './bridge/helpers'
 import { t } from './i18n'
+import { albumEditRefusal } from './commands'
 import { command, sheet, useUI } from './store'
 import s from './Albums.module.css'
 
@@ -43,6 +44,7 @@ export function Album() {
 }
 
 function Editor({ draft }: { draft: AlbumDraftState }) {
+  const refusal = useUI(albumEditRefusal)
   // Typing is quicker than the answers of the host.
   const latest = useRef(draft.album),
     pending = useRef(0)
@@ -73,7 +75,7 @@ function Editor({ draft }: { draft: AlbumDraftState }) {
         <>
           <span data-feature="album.count" role="status" className="row grow">
             <ImageMultiple20Regular />
-            {draft.canSave ? t(draft.count === 1 ? 'album.one' : 'album.matches', draft.count) : t('album.incomplete')}
+            {refusal ?? (draft.canSave ? t(draft.count === 1 ? 'album.one' : 'album.matches', draft.count) : t('album.incomplete'))}
           </span>
           <B primary data-feature="album.save" disabled={!draft.canSave} onClick={save} />
           <B label={t('cancel')} onClick={close} />

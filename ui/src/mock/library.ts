@@ -186,6 +186,11 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     }),
   )
   if (first && q.has('missingLUT')) first.adjustments = { ...defaults, colorLookID: id() }
+  if (assets[1] && q.has('checkup')) {
+    assets[1].filename = ''
+    assets[2].sourceSHA256 = assets[2].id.replaceAll('-', '').repeat(2)
+    assets[2].originalFileInfo!.modifiedAt = 810000000
+  }
   return {
     bridgeVersion: 1,
     revision: 0,
@@ -222,6 +227,16 @@ export function makeLibrary(q: URLSearchParams): StudioState {
       presetPreview: true,
       balancesColour: true,
       keepsQuietScenes: true,
+      ...(q.has('softproof') && {
+        softProof: {
+          enabled: q.get('softproof') !== 'off',
+          profilePath: 'D:/Profiles/JNL-Synthetic.icc',
+          profileName: 'JNL-Synthetic.icc',
+          intent: 1 as const,
+          gamutWarning: q.has('softproof-gamut'),
+          available: !q.has('softproof-missing'),
+        },
+      }),
       foldedSections: JSON.parse(globalThis.sessionStorage?.getItem('jnl.mock.folded') ?? '[]'),
       photoScope: JSON.parse(globalThis.sessionStorage?.getItem('jnl.mock.scope') ?? '"histogram"'),
       layout: JSON.parse(globalThis.sessionStorage?.getItem(layoutKey) ?? 'null') ?? undefined,
@@ -346,7 +361,7 @@ export function browse(s: StudioState) {
       if (search.phrases.length) {
         const iso = r.ratedISO ? 'ISO ' + r.ratedISO : undefined
         const { record } = a
-        const fields = [record?.lens, record?.place, record?.note, record?.exposedAt, a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso,
+        const fields = [record?.lens, record?.place ?? record?.trackPlace, record?.note, record?.exposedAt, a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso,
           r.processing?.sleeve, r.processing?.developer, r.processing?.lab]
         if (!search.phrases.every((text) => fields.some((n) => n?.toLowerCase().includes(text)))) continue
       }

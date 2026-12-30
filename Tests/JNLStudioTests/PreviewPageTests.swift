@@ -130,7 +130,7 @@ struct PreviewPageTests {
         library.platform.release?()
         #expect(store.previewPages.isEmpty)
         store.renderPagesAhead()
-        try await Task.sleep(for: .milliseconds(80))
+        await store.pageTask?.value
         #expect(store.previewPages.isEmpty)
     }
 }

@@ -7,15 +7,21 @@ import Testing
 @MainActor
 struct CastViewStoreTests {
     @Test func theKeyIsFreeEverywhere() {
-        let users = (ShortcutSpec.menu + ShortcutSpec.workspace).filter { $0.key == "g" }
+        // The bracket command uses the distinct Command-Shift-G chord. Keep
+        // the original unmodified G workspace shortcut exclusive to cast view.
+        let users = (ShortcutSpec.menu + ShortcutSpec.workspace).filter { $0.key == "g" && $0.modifiers.isEmpty }
         #expect(users.map(\.command) == [.castView])
+        let bracket = ShortcutSpec.menu.first { $0.command == .threeLight }
+        #expect(bracket?.key == "g" && bracket?.modifiers == [.command, .shift])
     }
 
     @Test func aTapKeepsItAndAHoldShowsItOnce() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }
         let store = library.store, start = library.asset, steps = store.editPosition
+        let clock = TestInputClock(store)
         #expect(store.routeShortcut("g") && store.isCastViewOn && store.isOn(.castView) == true)
+        clock.advance(.milliseconds(349))
         #expect(store.routeShortcutRelease("g") && store.isCastViewOn)
         #expect(store.routeShortcut("g") && !store.isCastViewOn)
         store.routeShortcutRelease("g")
@@ -23,7 +29,10 @@ struct CastViewStoreTests {
         store.routeShortcut("g")
         store.routeShortcut("g", repeating: true)
         #expect(store.isCastViewOn)
-        try await Task.sleep(for: .milliseconds(400))
+        clock.advance(.milliseconds(400))
+        #expect(store.routeShortcutRelease("g") && !store.isCastViewOn)
+        #expect(store.routeShortcut("g") && store.isCastViewOn)
+        clock.advance(.milliseconds(350))
         #expect(store.routeShortcutRelease("g") && !store.isCastViewOn)
         // The window loses the key while it is down.
         store.routeShortcut("g")

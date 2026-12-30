@@ -64,7 +64,7 @@ package extension LibraryStore {
     /// One undoable step. Albums never touch a picture, so a running batch or
     /// a locked photo is no reason to wait.
     @discardableResult
-    private func changePhotoAlbums(_ action: String, coalescing key: String? = nil, _ change: (inout [PhotoAlbum]) -> Void) -> Bool {
+    private func changePhotoAlbums(_ action: EditAction, coalescing key: String? = nil, _ change: (inout [PhotoAlbum]) -> Void) -> Bool {
         guard canEditSideFile(.photoAlbums) else { return false }
         var staged = photoAlbums
         change(&staged)
@@ -82,28 +82,31 @@ package extension LibraryStore {
     }
 
     /// Asks for the name. `collecting` takes the selected photos along.
-    func newPhotoAlbum(collecting: Bool) {
+    func newPhotoAlbum(collecting: Bool, stem: String? = nil) {
         guard canEditSideFile(.photoAlbums) else { return }
         guard photoAlbums.count < SmartAlbum.countLimit else {
             alert = StudioMessage("studio.photoAlbumLimit", "最多可以建立 %@ 个相簿。", SmartAlbum.countLimit)
             return
         }
         let photos = collecting ? photosForAlbum : []
+        let suggestion = freeAlbumName(stem: stem)
         platform.prompt(.init(
             kind: .newAlbum,
             title: collecting ? StudioMessage("studio.collectAlbum", "用所选 %@ 张照片新建相簿", photos.count) : StudioMessage("studio.newPhotoAlbum", "新建相簿"),
             message: StudioMessage("studio.newPhotoAlbumText", "照片仍留在各自的胶卷里，一张照片可以放进多个相簿。"),
             accept: StudioMessage("studio.create", "新建"),
-            initialText: .literal(freeAlbumName())
+            initialText: suggestion
         )) { [weak self] input in
             guard let self, let input else { return }
-            Task { await self.createPhotoAlbum(named: input, photos: photos) }
+            Task { await self.createPhotoAlbum(named: input, photos: photos, stem: stem) }
         }
     }
 
-    private func freeAlbumName() -> String {
-        let names = Set(photoAlbums.map(\.name)), stem = L10n.catalogueTitle("studio.photoAlbumName", fallback: "相簿")
-        return (1...).lazy.map { "\(stem) \($0)" }.first { !names.contains($0) }!
+    private func freeAlbumName(stem: String? = nil) -> StudioMessage {
+        let names = Set(photoAlbums.map(\.name))
+        let title = StudioMessage(native: stem ?? L10n.catalogueTitle("studio.photoAlbumName", fallback: "相簿"), key: "studio.photoAlbumName")
+        let number = (1...).first { !names.contains("\(title.text) \($0)") }!
+        return title + .literal(" \(number)")
     }
 
     private func albumName(_ text: String) -> String? {
@@ -112,10 +115,10 @@ package extension LibraryStore {
     }
 
     /// Opens the new album: an empty one says how to fill it.
-    func createPhotoAlbum(named text: String, photos: [UUID] = []) async {
-        var album = PhotoAlbum(name: albumName(text) ?? freeAlbumName())
+    func createPhotoAlbum(named text: String, photos: [UUID] = [], stem: String? = nil) async {
+        var album = PhotoAlbum(name: albumName(text) ?? freeAlbumName(stem: stem).text)
         album.add(photos)
-        guard changePhotoAlbums(L10n.catalogueTitle("studio.newPhotoAlbum", fallback: "新建相簿"), { $0.append(album) }) else { return }
+        guard changePhotoAlbums(.init("studio.newPhotoAlbum", fallback: "新建相簿", subject: album.name), { $0.append(album) }) else { return }
         let notice = photos.isEmpty ? StudioMessage("studio.photoAlbumCreated", "已新建相簿“%@”", album.name)
             : StudioMessage("studio.photoAlbumFilled", "已新建相簿“%@”，放入 %@ 张照片", album.name, album.photos.count)
         await selectPhotoAlbum(album.id)
@@ -131,7 +134,7 @@ package extension LibraryStore {
             initialText: .literal(album.name)
         )) { [weak self] input in
             guard let self, let input, let name = albumName(input) else { return }
-            guard changePhotoAlbums(L10n.catalogueTitle("studio.renamePhotoAlbum", fallback: "重命名相簿"), { albums in
+            guard changePhotoAlbums(.init("studio.renamePhotoAlbum", fallback: "重命名相簿", subject: name), { albums in
                 if let index = albums.firstIndex(where: { $0.id == id }) { albums[index].name = name }
             }) else { return }
             statusNotice = StudioMessage("studio.photoAlbumRenamed", "相簿已重命名为“%@”", name)
@@ -155,7 +158,7 @@ package extension LibraryStore {
     func deletePhotoAlbum(_ id: UUID) async {
         guard let album = photoAlbums.first(where: { $0.id == id }) else { return }
         let isOpen = selectedPhotoAlbum?.id == id
-        guard changePhotoAlbums(L10n.catalogueTitle("studio.deleteAlbum", fallback: "删除相簿"), { $0.removeAll { $0.id == id } }) else { return }
+        guard changePhotoAlbums(.init("studio.deleteAlbum", fallback: "删除相簿", subject: album.name), { $0.removeAll { $0.id == id } }) else { return }
         if isOpen { await selectSection(.allPhotos) }
         answer(StudioMessage("studio.photoAlbumDeleted", "已删除相簿“%@”", album.name))
     }
@@ -170,7 +173,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("studio.inAlbumAlready", "照片已经在相簿“%@”里", album.name)
             return
         }
-        guard changePhotoAlbums(L10n.catalogueTitle("studio.addToAlbum", fallback: "加入相簿"), { albums in
+        guard changePhotoAlbums(.init("studio.addToAlbum", fallback: "加入相簿", subject: album.name), { albums in
             if let index = albums.firstIndex(where: { $0.id == id }) { albums[index] = changed }
         }) else { return }
         statusNotice = StudioMessage("studio.addedToAlbum", "已把 %@ 张照片加入相簿“%@”", count, album.name)
@@ -194,7 +197,7 @@ package extension LibraryStore {
         guard let album = photoAlbums.first(where: { $0.id == id }) else { return }
         let ids = Set(photos).intersection(album.photos)
         let next = neighbour(ofRemoved: ids), isOpen = selectedPhotoAlbum?.id == id
-        guard !ids.isEmpty, changePhotoAlbums(L10n.catalogueTitle("studio.removeFromAlbum", fallback: "移出相簿"), { albums in
+        guard !ids.isEmpty, changePhotoAlbums(.init("studio.removeFromAlbum", fallback: "移出相簿", subject: album.name), { albums in
             if let index = albums.firstIndex(where: { $0.id == id }) { albums[index].photos.removeAll(where: ids.contains) }
         }) else { return }
         let notice = StudioMessage("studio.removedFromAlbum", "已把 %@ 张照片移出相簿“%@”", ids.count, album.name)
@@ -274,7 +277,7 @@ package extension LibraryStore {
 
     @discardableResult
     private func place(_ ids: Set<UUID>, in album: PhotoAlbum, at target: UUID?, after: Bool, coalescing key: String? = nil) -> Bool {
-        changePhotoAlbums(L10n.catalogueTitle("studio.arrangeAlbum", fallback: "排列相簿"), coalescing: key) { albums in
+        changePhotoAlbums(.init("studio.arrangeAlbum", fallback: "排列相簿", subject: album.name), coalescing: key) { albums in
             if let index = albums.firstIndex(where: { $0.id == album.id }) { albums[index].place(ids, at: target, after: after) }
         }
     }

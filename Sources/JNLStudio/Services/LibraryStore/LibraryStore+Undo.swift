@@ -6,6 +6,7 @@ import JNLCore
 package struct EditStep: Codable, Identifiable, Sendable {
     package let id: UUID
     package let name: String
+    package let nameParts: [StudioPhrase]
     package let date: Date
     package let position: Int
 }
@@ -16,20 +17,31 @@ package extension LibraryStore {
         editHistory = []
         if !isBatchRunning { batchLog = BatchLog() }
         editPosition = 0
+        removalStep = nil
         lastUndoCoalescingKey = nil
     }
 
     /// Only the visible list is bounded. The manager can still undo older edits.
-    func recordStep(_ name: String) -> Int {
+    func recordStep(_ name: EditAction) -> Int {
         editHistory.removeAll { $0.position > editPosition }
         if undoManager?.continuesGroup == true, editHistory.last?.position == editPosition {
             editHistory.removeLast()
         } else {
             editPosition += 1
         }
-        editHistory.append(EditStep(id: UUID(), name: L10n.text(name), date: .now, position: editPosition))
+        editHistory.append(EditStep(id: UUID(), name: name.message.text, nameParts: name.message.parts, date: .now, position: editPosition))
         if editHistory.count > 200 { editHistory.removeFirst() }
         return editPosition
+    }
+
+    func historyTitle(undo: Bool) -> String {
+        let base = undo ? L10n.text("撤销") : L10n.text("重做")
+        let target = undo && testStrip != nil ? L10n.catalogueTitle("windows.testStrip.title", fallback: "试条")
+            : undo ? undoManager?.undoTitle : undoManager?.redoTitle
+        guard let target else { return base }
+        let format = undo ? L10n.catalogueTitle("history.undo", fallback: "撤销%@")
+            : L10n.catalogueTitle("history.redo", fallback: "重做%@")
+        return InterfaceText.fill(format, with: [target])
     }
 
     func jumpToStep(_ id: UUID) {
@@ -43,7 +55,7 @@ package extension LibraryStore {
         while editPosition != target {
             let before = editPosition
             if target < before { undoManager.undo() } else { undoManager.redo() }
-            if before == editPosition { break }
+            if before == editPosition || unwrittenSideFiles.contains(.albums) { break }
         }
     }
 
@@ -77,7 +89,7 @@ package extension LibraryStore {
     /// writes after the step is kept when the step is undone, see `BatchLog`.
     @discardableResult
     func registerUndo(
-        _ actionName: String,
+        _ actionName: EditAction,
         coalescing key: String? = nil,
         snapshotRolls: [FilmRoll]? = nil,
         remembersRAWPolicy: Bool = false,
@@ -118,11 +130,41 @@ package extension LibraryStore {
         if let snapshotRolls { snapshot.rolls = snapshotRolls }
         if remembersRAWPolicy { snapshot.lastRAWPolicy = lastRAWPolicy }
         let step = recordStep(actionName)
-        undoManager.record(self) { store in
+        undoManager.record(self, named: actionName) { store in
             store.applyUndoSnapshot(snapshot, actionName: actionName, step: step, undoNotice: undoNotice)
         }
-        undoManager.setActionName(L10n.text(actionName))
         return true
+    }
+
+    internal var undoSelection: UndoSelection {
+        UndoSelection(selectedRollID: selectedRollID, selectedSection: selectedSection,
+                      selectedAlbumID: selectedAlbumID, selectedAssetID: selectedAssetID,
+                      selectedAssetIDs: selectedAssetIDs)
+    }
+
+    internal func restoreSelection(_ snapshot: UndoSelection) {
+        collectionNavigation &+= 1
+        if let roll = activeRoll(snapshot.selectedRollID) {
+            selectedRollID = roll.id
+        } else if activeRoll(selectedRollID) == nil {
+            selectedRollID = activeRolls.first?.id
+        }
+        // The album may have been deleted since.
+        let album = hasAlbum(snapshot.selectedAlbumID) ? snapshot.selectedAlbumID : nil
+        selectedAlbumID = album
+        selectedSection = snapshot.selectedSection == .smartAlbum && album == nil ? .allPhotos : snapshot.selectedSection
+        let visibleIDs = filteredAssets.map(\.id)
+        let visibleSet = Set(visibleIDs)
+        // Only restore what the current search and filters show.
+        var selection = snapshot.selectedAssetIDs.intersection(visibleSet)
+        let primary = snapshot.selectedAssetID.flatMap { visibleSet.contains($0) ? $0 : nil }
+            ?? visibleIDs.first(where: selection.contains)
+            ?? visibleIDs.first
+        if selection.isEmpty, let primary { selection = [primary] }
+        selectedAssetIDs = selection
+        selectedAssetID = primary
+        selectionAnchorID = primary
+        placeDidChange()
     }
 
     private func makeUndoSnapshot() -> LibraryUndoSnapshot {
@@ -133,16 +175,12 @@ package extension LibraryStore {
             rolls: rolls,
             colorLooks: customColorLooks,
             presets: customDevelopmentPresets,
-            selectedRollID: selectedRollID,
-            selectedSection: selectedSection,
-            selectedAlbumID: selectedAlbumID,
-            photoAlbums: photoAlbums,
-            selectedAssetID: selectedAssetID,
-            selectedAssetIDs: selectedAssetIDs
+            selection: undoSelection,
+            photoAlbums: photoAlbums
         )
     }
 
-    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int, undoNotice: StudioMessage?) {
+    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: EditAction, step: Int, undoNotice: StudioMessage?) {
         cancelTestStrip()
         speedEditSession = nil
         var current = makeUndoSnapshot()
@@ -152,10 +190,9 @@ package extension LibraryStore {
         }
         let isUndoing = undoManager?.isUndoing == true
         editPosition = isUndoing ? step - 1 : step
-        undoManager?.record(self) { store in
+        undoManager?.record(self, named: actionName) { store in
             store.applyUndoSnapshot(current, actionName: actionName, step: step, undoNotice: undoNotice)
         }
-        undoManager?.setActionName(L10n.text(actionName))
 
         isApplyingUndoSnapshot = true
         defer { isApplyingUndoSnapshot = false }
@@ -204,41 +241,22 @@ package extension LibraryStore {
             retrySideFiles()
         }
         let displayedURL = previewAssetID.flatMap { asset(withID: $0)?.url }
-        let retouched = isUndoing ? allAssets.filter { $0.isRetouched || $0.isStitched } : []
+        let retouched = isUndoing ? allAssets.filter { $0.isRetouched || $0.isStitched || $0.threeLightFrom != nil || $0.exposureBracketFrom != nil } : []
         rolls = keepingExports(keepingArrivals(batchLog.replaying(on: snapshot.rolls, since: snapshot.batch), since: snapshot.takenAt))
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
-            clearPreview(message: .init(native: L10n.text(actionName), key: isUndoing ? "studio.undone" : "studio.redone"))
+            clearPreview(message: .history(isUndoing, actionName))
             isAwaitingRelinkPreview = previewAssetID == selectedAssetID
         }
         let liveIDs = Set(allAssets.map(\.id))
         thumbnails = thumbnails.filter { liveIDs.contains($0.key) }
 
-        if let roll = activeRoll(snapshot.selectedRollID) {
-            selectedRollID = roll.id
-        } else if activeRoll(selectedRollID) == nil {
-            selectedRollID = activeRolls.first?.id
-        }
         if snapshot.photoAlbums != photoAlbums, canEditSideFile(.photoAlbums) {
             photoAlbums = snapshot.photoAlbums
             savePhotoAlbums()
         }
-        // The album may have been deleted since.
-        let album = hasAlbum(snapshot.selectedAlbumID) ? snapshot.selectedAlbumID : nil
-        selectedAlbumID = album
-        selectedSection = snapshot.selectedSection == .smartAlbum && album == nil ? .allPhotos : snapshot.selectedSection
-        let visibleIDs = filteredAssets.map(\.id)
-        let visibleSet = Set(visibleIDs)
-        // Only restore what the current search and filters show.
-        var selection = snapshot.selectedAssetIDs.intersection(liveIDs).intersection(visibleSet)
-        let primary = snapshot.selectedAssetID.flatMap { visibleSet.contains($0) ? $0 : nil }
-            ?? visibleIDs.first(where: selection.contains)
-            ?? visibleIDs.first
-        if selection.isEmpty, let primary { selection = [primary] }
-        selectedAssetIDs = selection
-        selectedAssetID = primary
-        selectionAnchorID = primary
+        restoreSelection(snapshot.selection)
         // A filter can hide some of the original targets while moving through history.
-        presetBlend = snapshot.presetBlend.flatMap { selection == Set($0.originals.keys) ? $0 : nil }
+        presetBlend = snapshot.presetBlend.flatMap { selectedAssetIDs == Set($0.originals.keys) ? $0 : nil }
         filmAnalysis = selectedAsset?.filmAnalysis
         // Taking back one crop drag or dust stroke must not put the tool away.
         if let asset = selectedAsset, asset.id == focus, asset.isDeveloped {
@@ -280,11 +298,14 @@ private struct LibraryUndoSnapshot: Sendable {
     /// Merge catalog changes so undo preserves later imports and preset edits.
     var colorLooks: [ColorLook]
     var presets: [DevelopmentPreset]
+    var selection: UndoSelection
+    var photoAlbums: [PhotoAlbum]
+}
+
+struct UndoSelection: Sendable {
     var selectedRollID: UUID?
     var selectedSection: LibrarySection
     var selectedAlbumID: UUID?
-    /// Every change of them is a step of its own.
-    var photoAlbums: [PhotoAlbum]
     var selectedAssetID: UUID?
     var selectedAssetIDs: Set<UUID>
 }

@@ -33,29 +33,36 @@ package extension StudioSourceReader {
         for url in urls {
             if progress != nil, Task.isCancelled { break }
             let tags = await metadata(for: url)
-            let raw = StudioGeometry.isRAW(url)
-            let flag = tags.sourceOrientation
-            var asset = FilmAsset(
-                url: url, capturedAt: tags.capturedAt, rawSourceOrientation: raw ? .sensor : nil,
-                rawEXIFOrientation: raw ? ((1...8).contains(flag) ? flag : 1) : nil,
-                originalFileInfo: OriginalFileInfo(url: url, metadata: tags)
-            )
-            if let sidecar = XMPMetadata.read(for: url) {
-                asset.rating = sidecar.rating ?? asset.rating
-                asset.colorLabel = Self.colorLabel(sidecar.label)
-                asset.keywords = LibraryStore.cleanKeywords(sidecar.keywords)
-                asset.title = sidecar.title
-                asset.caption = sidecar.caption
-                if let place = sidecar.place {
-                    var record = asset.record ?? FrameRecord()
-                    record.place = place
-                    asset.record = record
-                }
-            }
+            let asset = await importedAsset(url, tags: tags, id: UUID())
             assets.append(asset)
             await progress?(assets.count)
         }
         return assets
+    }
+
+    /// Reusing a verified image header still reads the latest XMP sidecar.
+    internal func importedAsset(_ url: URL, tags: ImageMetadata, id: UUID) async -> FilmAsset {
+        let raw = StudioGeometry.isRAW(url)
+        let flag = tags.sourceOrientation
+        var asset = FilmAsset(
+            id: id, url: url, capturedAt: tags.capturedAt, rawSourceOrientation: raw ? .sensor : nil,
+            rawEXIFOrientation: raw ? ((1...8).contains(flag) ? flag : 1) : nil,
+            originalFileInfo: OriginalFileInfo(url: url, metadata: tags)
+        )
+        if url.pathExtension.lowercased() == "dng" { asset.dngPreviewRevision = 1 }
+        if let sidecar = XMPMetadata.read(for: url) {
+            asset.rating = sidecar.rating ?? asset.rating
+            asset.colorLabel = Self.colorLabel(sidecar.label)
+            asset.keywords = LibraryStore.cleanKeywords(sidecar.keywords)
+            asset.title = sidecar.title
+            asset.caption = sidecar.caption
+            if let place = sidecar.place {
+                var record = asset.record ?? FrameRecord()
+                record.place = place
+                asset.record = record
+            }
+        }
+        return asset
     }
 
     private static func colorLabel(_ value: String?) -> Int {

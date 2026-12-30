@@ -12,6 +12,7 @@ scripts/build-metal-kernels.sh --swift-shim Sources/JNLApp/Kernels/JNLKernels.me
 { cat Sources/JNLApp/Services/ImagePipeline.swift; echo; sed '/    func reference(/,$d' Tests/PortableReference.swift; echo '}'; } > "$work/Reference.swift"
 package=$(basename "$PWD" | LC_ALL=C tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_]/_/g')
 nice -n 10 swiftc -O -parse-as-library -package-name "$package" "$work/Reference.swift" "$work/PackageResources.swift" \
+  Sources/JNLApp/Services/AVIFEncoder.swift \
   Tests/WindowsServices/Codec/Diagnostic.swift -I "$bin" "$bin"/JNL{Core,Studio,Render}.o -o "$work/compare"
 nice -n 10 "$work/compare" "$@"
 if [[ "$1" == fixtures ]]; then

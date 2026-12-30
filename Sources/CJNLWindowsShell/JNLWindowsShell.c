@@ -465,11 +465,16 @@ int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, v
             shell.scale = _wtoi(value);
             shell.theme.mode = GetEnvironmentVariableW(L"JNL_REVIEW_THEME", value, ARRAYSIZE(value)) == 5 &&
                 !wcscmp(value, L"light");
+            WCHAR suite[64];
+            DWORD n = GetEnvironmentVariableW(L"JNL_DEFAULTS_SUITE", suite, ARRAYSIZE(suite));
+            shell.displayTest = mode == NORMAL && n > 9 && n < ARRAYSIZE(suite) && !wcsncmp(suite, L"jnl.real.", 9) &&
+                GetEnvironmentVariableW(L"JNL_E2E_PROVIDER", value, ARRAYSIZE(value)) == 8 && !wcscmp(value, L"displays");
         }
     }
     apply_language();
     HANDLE mutex = NULL;
-    if (!mode) {
+    // The isolated display test must never forward an import to another copy.
+    if (!mode && !shell.displayTest) {
         mutex = CreateMutexW(NULL, FALSE, L"Local\\" CLASS_NAME);
         if (!mutex) { fail(localized(IDS_STARTUP), last_error()); return 1; }
         if (GetLastError() == ERROR_ALREADY_EXISTS) {

@@ -42,10 +42,10 @@ const cut = (page: Page, root = 'body') =>
     return [...found].sort()
   }, root)
 
-for (const lang of ['zh', 'en'])
+for (const lang of ['zh', 'en', 'zh-Hant', 'ja'])
   test('every label of the inspector and the lists fits at 1280 x 800, ' + lang, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 })
-    await load(page, lang === 'en' ? 'lang=en' : '')
+    await load(page, lang === 'zh' ? '' : 'lang=' + lang)
     const tabs = ['develop', 'color', 'local', 'frame', 'info']
     const before = new Map<string, string[]>()
     for (const name of tabs) {

@@ -252,7 +252,7 @@ actor ImagePipeline: StudioSourceReader {
             source, asset: asset, maxDimension: maxDimension, colorLook: colorLook,
             rollDensityReference: rollDensityReference
         )
-        return try makeCGImage(rendered.image, maxDimension: maxDimension)
+        return try finishedCGImage(rendered.image, asset: asset, maxDimension: maxDimension)
     }
 
     func releaseVariants() { variantSource = nil }
@@ -767,6 +767,38 @@ actor ImagePipeline: StudioSourceReader {
         return map
     }
 
+    /// Full linear readback. Fail a bad tile instead of reusing the last
+    /// successful bitmap. The decoder handles scanner EXIF and RAW sensor axes.
+    func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) throws -> SameViewPlane {
+        guard asset.sourceCrop == nil, let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else {
+            throw SameViewProblem.partial
+        }
+        defer { context.clearCaches() }
+        let image = try preparedSource(for: asset, flatFieldProfile: flatFieldProfile, maxDimension: nil,
+                                       rawDecodeRevision: .extendedHighlights).image
+        let extent = image.extent.integral
+        let width = Int(extent.width), height = Int(extent.height)
+        let writer = try LightPlaneWriter(width: width, height: height, channel: channel, file: file)
+        for top in stride(from: 0, to: height, by: 128) {
+            try Task.checkCancellation()
+            let count = min(128, height - top)
+            let region = CGRect(x: extent.minX, y: extent.maxY - CGFloat(top + count), width: extent.width, height: CGFloat(count))
+            var pixels = [Float](repeating: 0, count: width * count * 4)
+            try autoreleasepool {
+                try pixels.withUnsafeMutableBytes { bytes in
+                    let target = CIRenderDestination(bitmapData: bytes.baseAddress!, width: width, height: count,
+                                                     bytesPerRow: width * 16, format: .RGBAf)
+                    target.colorSpace = space
+                    target.isFlipped = true
+                    let task = try context.startTask(toRender: image, from: region, to: target, at: .zero)
+                    _ = try task.waitUntilCompleted()
+                }
+            }
+            try pixels.withUnsafeBufferPointer { try writer.append($0) }
+        }
+        return try writer.finish()
+    }
+
     /// The untouched scan at full size, in strips.
     func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) throws -> StitchShot {
         defer { context.clearCaches() }
@@ -786,6 +818,39 @@ actor ImagePipeline: StudioSourceReader {
                 )
             }
             try pixels.withUnsafeBufferPointer { try writer.append(UnsafeBufferPointer(rebasing: $0[..<(width * count * 4)])) }
+        }
+        return try writer.finish()
+    }
+
+    /// Full float32 scene-linear RGB for an exposure bracket. The readback is
+    /// kept separate from `stitchShot` because the latter intentionally stores
+    /// a compact square-root cache for panorama work.
+    func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) throws -> ExposureBracketShot {
+        guard asset.sourceCrop == nil, let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else {
+            throw ExposureBracketProblem.partial
+        }
+        defer { context.clearCaches() }
+        let image = try preparedSource(for: asset, flatFieldProfile: flatFieldProfile, maxDimension: nil,
+                                       rawDecodeRevision: .extendedHighlights).image
+        let extent = image.extent.integral
+        let width = Int(extent.width), height = Int(extent.height), rows = 128
+        let writer = try ExposureBracketShotWriter(width: width, height: height, file: file)
+        for top in stride(from: 0, to: height, by: rows) {
+            try Task.checkCancellation()
+            let count = min(rows, height - top)
+            var pixels = [Float](repeating: 0, count: width * count * 4)
+            try autoreleasepool {
+                try pixels.withUnsafeMutableBytes { bytes in
+                    let target = CIRenderDestination(bitmapData: bytes.baseAddress!, width: width, height: count,
+                                                     bytesPerRow: width * 16, format: .RGBAf)
+                    target.colorSpace = space
+                    target.isFlipped = true
+                    let region = CGRect(x: extent.minX, y: extent.maxY - CGFloat(top + count), width: extent.width, height: CGFloat(count))
+                    let task = try context.startTask(toRender: image, from: region, to: target, at: .zero)
+                    _ = try task.waitUntilCompleted()
+                }
+            }
+            try pixels.withUnsafeBufferPointer { try writer.append($0) }
         }
         return try writer.finish()
     }
@@ -997,7 +1062,8 @@ actor ImagePipeline: StudioSourceReader {
     }
 
     func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+        for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
+        progress: @Sendable (Double) -> Void = { _ in }
     ) throws -> FilmEdgeDetector.SourceMeasurement {
         defer { context.clearCaches() }
         try Task.checkCancellation()
@@ -1011,16 +1077,17 @@ actor ImagePipeline: StudioSourceReader {
         let extent = prepared.image.extent.integral
         try Task.checkCancellation()
         let width = max(1, Int(extent.width)), height = max(1, Int(extent.height))
+        progress(0.25)
         var rgba = [Float](repeating: 0, count: width * height * 4)
         let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
         context.render(prepared.image, toBitmap: &rgba, rowBytes: width * 16, bounds: extent,
                        format: .RGBAf, colorSpace: space)
         try Task.checkCancellation()
+        progress(0.6)
         return try FilmEdgeDetector.measureSource(
             rgba: rgba, width: width, height: height, aperture: aperture,
             assetID: asset.id, fingerprint: asset.filmEdgeFingerprint,
-            isSlide: asset.isSlide == true, is35mmFullFrame: true, isInsideRoll: true,
-            minimumLongEdge: minimumLongEdge
+            isSlide: asset.isSlide == true, format: format
         )
     }
 
@@ -1154,6 +1221,18 @@ actor ImagePipeline: StudioSourceReader {
         metadata: ExportMetadata?,
         caption: [FrameCaptionLine]
     ) throws -> Bool {
+        let rendered = try exportPicture(asset, colorLook, flatFieldProfile, rollDensityReference, recipe)
+        if recipe.isLinearDNG {
+            let scale = recipe.downscaleFactor(width: rendered.extent.width, height: rendered.extent.height)
+            return try writeNegative(resizedForExport(rendered, scale: scale), to: destination, source: asset.url,
+                                     recipe: recipe, metadata: metadata)
+        }
+        let output = try finishedExport(rendered, asset: asset, recipe: recipe, caption: caption)
+        return try writePicture(output, to: destination, recipe: recipe, metadata: metadata)
+    }
+
+    private func exportPicture(_ asset: FilmAsset, _ colorLook: ColorLook?, _ flatFieldProfile: FlatFieldProfile?,
+                               _ rollDensityReference: RollDensityReference?, _ recipe: ExportRecipe) throws -> CIImage {
         try Task.checkCancellation()
         let source = try preparedSource(
             for: asset,
@@ -1168,9 +1247,55 @@ actor ImagePipeline: StudioSourceReader {
             maxDimension: (recipe.maxLongEdge ?? recipe.printSize?.longEdge).map { CGFloat(recipe.frame == nil ? $0 : $0 / 2) },
             colorLook: colorLook,
             rollDensityReference: rollDensityReference,
-            flatMaster: recipe.isFlatMaster
+            flatMaster: recipe.isFlatMaster, linearDNG: recipe.isLinearDNG
         )
         if let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
+        return rendered.image
+    }
+
+    /// Use the same native decode, finish and output profile as a single
+    /// photo. Materialize just this frame and release its graph before the next.
+    func sequenceFrame(_ input: SequenceInput, recipe: ExportRecipe) throws -> SequencePixels {
+        defer { context.clearCaches() }
+        return try autoreleasepool {
+            let picture = try exportPicture(input.asset, input.look, input.flat, input.reference, recipe)
+            let output = try finishedExport(picture, asset: input.asset, recipe: recipe, caption: [])
+            let w = Int(output.extent.width), h = Int(output.extent.height)
+            guard FrameSequenceSettings.accepts(width: w, height: h, budget: FrameSequenceSettings.outputPixels) else {
+                throw PrintFileError.tooLarge
+            }
+            let row = w * (recipe.bitDepth.rawValue / 2)
+            let space = outputColorSpace(for: recipe.colorSpace)
+            let format: CIFormat = recipe.bitDepth == .sixteen ? .RGBA16 : .RGBA8
+            guard let image = context.createCGImage(output, from: output.extent, format: format, colorSpace: space),
+                  let data = image.dataProvider?.data, image.bitsPerPixel == recipe.bitDepth.rawValue * 4,
+                  image.bytesPerRow >= row, CFDataGetLength(data) >= image.bytesPerRow * h else {
+                throw ImagePipelineError.renderFailed
+            }
+            var bytes = Data(count: row * h)
+            try bytes.withUnsafeMutableBytes { (dst: UnsafeMutableRawBufferPointer) in
+                let src = CFDataGetBytePtr(data)!
+                for y in 0..<h {
+                    if y % 64 == 0 { try Task.checkCancellation() }
+                    dst.baseAddress!.advanced(by: row * y).copyMemory(from: src + image.bytesPerRow * y, byteCount: row)
+                }
+            }
+            return try SequencePixels(width: w, height: h, depth: recipe.bitDepth, data: bytes)
+        }
+    }
+
+    func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) throws {
+        guard FrameSequenceSettings.formats.contains(recipe.format) else { throw ImagePipelineError.renderFailed }
+        defer { context.clearCaches() }
+        let image = CIImage(bitmapData: pixels.data, bytesPerRow: pixels.width * (pixels.depth.rawValue / 2),
+                            size: CGSize(width: pixels.width, height: pixels.height),
+                            format: pixels.depth == .sixteen ? .RGBA16 : .RGBA8,
+                            colorSpace: outputColorSpace(for: recipe.colorSpace))
+        _ = try writePicture(image, to: file, recipe: recipe, metadata: nil)
+    }
+
+    private func writePicture(_ output: CIImage, to destination: URL, recipe: ExportRecipe,
+                              metadata: ExportMetadata?) throws -> Bool {
         let gray = recipe.grayscale == true
         let colorSpace: CGColorSpace
         if recipe.isFlatMaster {
@@ -1183,7 +1308,6 @@ actor ImagePipeline: StudioSourceReader {
         } else {
             colorSpace = outputColorSpace(for: recipe.colorSpace)
         }
-        let output = try finishedExport(rendered.image, asset: asset, recipe: recipe, caption: caption)
         let size = output.extent.integral
         let resolution = recipe.pixelsPerInch(width: Int(size.width), height: Int(size.height))
 
@@ -1213,6 +1337,9 @@ actor ImagePipeline: StudioSourceReader {
                 options: [qualityKey: recipe.jpegQuality]
             )
             return true
+        case .avif:
+            return try AVIFEncoder.write(output, context: context, to: destination, recipe: recipe,
+                                         metadata: recipe.embedded(metadata), colorSpace: colorSpace)
         case .tiff:
             // Write straight to the file. The representation writer leaves a frame's
             // worth of freed malloc pages per job. Deferred drawing preserves its
@@ -1253,6 +1380,47 @@ actor ImagePipeline: StudioSourceReader {
             try Task.checkCancellation()
             guard try write(nil) else { throw ImagePipelineError.renderFailed }
             return metadata == nil
+        }
+    }
+
+    /// Halve linear light before the unsigned conversion. The DNG baseline
+    /// restores one stop, including clear film brighter than nominal white.
+    private func writeNegative(_ image: CIImage, to file: URL, source: URL, recipe: ExportRecipe, metadata: ExportMetadata?) throws -> Bool {
+        // Use float intermediates here so the 16-bit scan is not rounded
+        // through a half-float display graph. Leave the preview context alone.
+        let context = CIContext(options: [
+            .workingColorSpace: analysisColorSpace,
+            .workingFormat: CIFormat.RGBAf,
+            .cacheIntermediates: false
+        ])
+        let output = image.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 0.5, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: 0.5, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: 0.5, w: 0)
+        ])
+        let bounds = output.extent.integral
+        let width = Int(bounds.width), height = Int(bounds.height)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        return try LinearDNG.write(to: file, source: source, recipe: recipe, metadata: metadata, version: version) { append in
+            for first in stride(from: 0, to: height, by: 128) {
+                try Task.checkCancellation()
+                let count = min(128, height - first)
+                let region = CGRect(x: bounds.minX, y: bounds.maxY - CGFloat(first + count),
+                                    width: CGFloat(width), height: CGFloat(count))
+                var data = Data(count: width * count * 8)
+                try autoreleasepool {
+                    try data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+                        let target = CIRenderDestination(bitmapData: bytes.baseAddress!, width: width, height: count,
+                                                        bytesPerRow: width * 8, format: .RGBA16)
+                        target.colorSpace = analysisColorSpace
+                        target.isFlipped = true
+                        target.isDithered = false
+                        let task = try context.startTask(toRender: output, from: region, to: target, at: .zero)
+                        _ = try task.waitUntilCompleted()
+                    }
+                }
+                try append(first, width, count, data)
+            }
         }
     }
 
@@ -1727,12 +1895,13 @@ actor ImagePipeline: StudioSourceReader {
         colorLook: ColorLook? = nil,
         forceAnalysis: Bool = false,
         rollDensityReference: RollDensityReference? = nil,
-        flatMaster: Bool = false
+        flatMaster: Bool = false,
+        linearDNG: Bool = false
     ) throws -> ProcessedFrame {
         var asset = asset
-        if flatMaster {
+        if flatMaster || linearDNG {
             guard asset.canExportMaster else { throw ImagePipelineError.renderFailed }
-            asset.adjustments = asset.adjustments.forFlatMaster
+            asset.adjustments = linearDNG ? asset.adjustments.forLinearNegative : asset.adjustments.forFlatMaster
         }
         let colorLook = asset.adjustments.pausedSections?.contains(.lut) == true ? nil : colorLook
         asset.adjustments = asset.adjustments.rendered
@@ -1776,7 +1945,7 @@ actor ImagePipeline: StudioSourceReader {
         let framing = source.framing(of: asset, analysis)
         let uprightSource = levelled(healedSource, framing.canvas)
         var image = uprightSource
-        if let resolved = analysis {
+        if let resolved = analysis, !linearDNG {
             image = developNegative(
                 image,
                 analysis: resolved.onCanvas(framing.aperture),
@@ -1791,7 +1960,7 @@ actor ImagePipeline: StudioSourceReader {
 
         let adjustments = framing.canvas == nil ? asset.adjustments : asset.adjustments.afterLevelling
         let aperture = framing.edited
-        if !flatMaster {
+        if !flatMaster && !linearDNG {
             image = finishedDevelopment(image, asset: asset, adjustments: adjustments, aperture: aperture,
                                         canvas: framing.canvas, analysis: analysis, colorLook: colorLook,
                                         sourceFlatFieldRevision: sourceFlatFieldRevision, status: status)
@@ -2897,10 +3066,13 @@ actor ImagePipeline: StudioSourceReader {
             else { throw ImagePipelineError.missingRenderStep("片边合成") }
             return CIImage(color: color).cropped(to: canvas)
         }
-        let holes = CIImage(bitmapData: Data(mount.paper()), bytesPerRow: mount.canvas.width, size: canvas.size, format: .R8, colorSpace: nil)
-        let film = try plain(tone.linearPaperColor).applyingFilter("CIBlendWithRedMask", parameters: [
-            kCIInputBackgroundImageKey: try plain(tone.linearBorderColor), kCIInputMaskImageKey: holes
-        ])
+        var film = try plain(tone.linearBorderColor)
+        if !mount.holes.isEmpty {
+            let holes = CIImage(bitmapData: Data(mount.paper()), bytesPerRow: mount.canvas.width, size: canvas.size, format: .R8, colorSpace: nil)
+            film = try plain(tone.linearPaperColor).applyingFilter("CIBlendWithRedMask", parameters: [
+                kCIInputBackgroundImageKey: film, kCIInputMaskImageKey: holes
+            ])
+        }
         // Core Image counts rows from the bottom.
         let place = CGAffineTransform(
             translationX: CGFloat(mount.pictureX) - picture.extent.minX,

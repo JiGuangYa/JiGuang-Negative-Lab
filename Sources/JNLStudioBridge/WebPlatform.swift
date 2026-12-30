@@ -20,6 +20,7 @@ package extension StudioPanel {
         case .importFrameLog: ("log", "")
         case .exportFrameLog(let name): ("saveLog", name)
         case .importLooks: ("cube", "")
+        case .softProofProfile: ("softProof", "")
         case .externalEditor: ("editor", "")
         case .exportFolder, .relink, .safetyFolder: ("folder", "")
         case .watchedFolder: ("watch", "")
@@ -32,6 +33,10 @@ package final class WebPlatform: StudioPlatformServices {
     package let defaults: UserDefaults
     package let storage: LibraryStorageLocations
     package let defaultExportFolder: URL?
+    /// Set by the native host. The browser mock intentionally leaves this nil
+    /// and reports an unavailable encoder instead of pretending to create a
+    /// movie.
+    package var videoEncoder: (any StudioVideoEncoder)?
     package var choosePanel: (StudioPanel) throws -> [URL]
     package var revealFile: (URL) -> Void
     package var openURL: (URL) -> Void
@@ -53,14 +58,18 @@ package final class WebPlatform: StudioPlatformServices {
     package var listDisplays: () -> [ConnectedDisplay] = { [] }
     package var displays: [ConnectedDisplay] { listDisplays() }
     package var placeSecondDisplay: (String?) -> Void = { _ in }
-    package func showSecondDisplay(on id: String?) { placeSecondDisplay(id) }
+    var willCloseSecondDisplay: (() -> Void)?
+    package func showSecondDisplay(on id: String?) {
+        if id == nil { willCloseSecondDisplay?() }
+        placeSecondDisplay(id)
+    }
     private var displaysChanged: (@MainActor @Sendable () -> Void)?
     package func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void) { displaysChanged = changed }
     package func displaysDidChange() { displaysChanged?() }
     var report: ((Error) -> Void)?
     var present: ((Prompt) -> Void)?
     var scriptReply: ((StudioPrompt) -> String?)?
-    private var prompts: [(Prompt, (String?) -> Void)] = []
+    private var prompts: [(Prompt, (String?) -> Void, StudioPrompt.Kind)] = []
 
     package init(environment: [String: String], root: URL, defaults: UserDefaults,
                  choose: @escaping (StudioPanel) throws -> [URL],
@@ -83,8 +92,9 @@ package final class WebPlatform: StudioPlatformServices {
     package func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
         if let scriptReply { reply(scriptReply(request)); return }
         let dto = Prompt(id: UUID(), title: request.title.parts, message: request.message.parts, accept: request.accept.parts,
-                         alternative: request.alternative?.parts, cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning)
-        prompts.append((dto, reply))
+                         alternative: request.alternative?.parts, cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning,
+                         candidates: request.candidates)
+        prompts.append((dto, reply, request.kind))
         if prompts.count == 1 { present?(dto) }
     }
 
@@ -98,10 +108,17 @@ package final class WebPlatform: StudioPlatformServices {
         if let next { present?(next.0) }
     }
 
+    package func cancelImportPrompt() {
+        guard let index = prompts.firstIndex(where: { [.cardImport, .duplicateImport, .importFolders].contains($0.2) }) else { return }
+        let waiting = prompts.remove(at: index)
+        waiting.1(nil)
+        if index == 0, let next = prompts.first { present?(next.0) }
+    }
+
     func cancelPrompts() {
         let pending = prompts
         prompts.removeAll()
-        for (_, reply) in pending { reply(nil) }
+        for (_, reply, _) in pending { reply(nil) }
     }
 
     package func choose(_ panel: StudioPanel) -> [URL] {

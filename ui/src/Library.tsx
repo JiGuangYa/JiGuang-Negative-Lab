@@ -54,10 +54,10 @@ import { t } from './i18n'
 import { get, ui, useAssets, useRollFor, useUI, command, client, fail, rememberLayout, missingIn, textScale } from './store'
 import { Action } from './Action'
 import { GuideLink } from './Guide'
-import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
+import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot, composing } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, RollGroup, LibraryFilter, PhotoAlbumState, SmartAlbum } from './bridge/generated/studio'
-import { albumAction, can, canRoll, execute, mark, ownAlbum, rollCommand, rowLabel } from './commands'
+import { albumAction, albumEditRefusal, can, canRoll, execute, mark, ownAlbum, rollCommand, rowLabel, rowRefusal } from './commands'
 import { developed, filmKind, spokenName, stitchPart } from './film'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
@@ -156,7 +156,7 @@ function RollFilter() {
         value={text}
         onChange={(e) => filter(e.target.value)}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return
+          if (composing(e.nativeEvent)) return
           if (e.key === 'Enter') {
             void command({ type: 'rollList', action: 'open' })
             e.currentTarget.blur()
@@ -221,6 +221,7 @@ export function Library() {
   const section = useUI((s) => s.state.selectedSection)
   const roll = useUI((s) => s.state.selectedRollID)
   const own = useUI((s) => s.state.photoAlbums)
+  const refusal = useUI(albumEditRefusal)
   const albums = useUI((s) => s.state.smartAlbums),
     album = useUI((s) => s.state.selectedAlbumID)
   const pane = useRef<HTMLDivElement>(null)
@@ -276,7 +277,7 @@ export function Library() {
         ))}
         <h2>
           {t('smart')}
-          <Action data-feature="album.new" icon={<Add20Regular />} />
+          <Action data-feature="album.new" aria-description={refusal} icon={<Add20Regular />} />
         </h2>
         {albums.map((album) => (
           <Row open={toggle} id="smartAlbum" icon={Filter20} data-feature="album.open" album={album} key={album.id} />
@@ -296,9 +297,9 @@ export function Library() {
       </div>
       {grouping && (
         <Menu role="menu" label={t('menu.rollList')} point={grouping} close={() => group(undefined)}>
-          <MenuItem radio checked={list.grouping === 'none'} data-feature="library.group-none" onClick={() => execute('library.group-none')} />
-          <MenuItem radio checked={list.grouping === 'year'} data-feature="library.group-year" onClick={() => execute('library.group-year')} />
-          <MenuItem radio checked={list.grouping === 'stock'} data-feature="library.group-stock" onClick={() => execute('library.group-stock')} />
+          <MenuItem radio checked={list.grouping === 'none'} data-feature="library.group-none" label={t('library.group-none')} onClick={() => execute('library.group-none')} />
+          <MenuItem radio checked={list.grouping === 'year'} data-feature="library.group-year" label={t('library.group-year')} onClick={() => execute('library.group-year')} />
+          <MenuItem radio checked={list.grouping === 'stock'} data-feature="library.group-stock" label={t('library.group-stock')} onClick={() => execute('library.group-stock')} />
         </Menu>
       )}
       {menu && (
@@ -349,6 +350,8 @@ export function Library() {
               <SubMenu name="rollOutput">
                 <MenuItem data-feature="library.export" {...of('library.export')} />
                 <MenuItem data-feature="library.export-changed" {...of('library.export-changed')} />
+                <MenuItem data-feature="lightbox.video" label={t('windows.video.export')}
+                  onClick={() => command({ type: 'videoExport', action: 'start', rollID: r.id })} />
                 <hr />
                 <MenuItem data-feature="library.contact-sheet" {...of('library.contact-sheet')} />
                 <MenuItem data-feature="library.web-album" {...of('library.web-album')} />
@@ -369,9 +372,12 @@ export function Library() {
             </>
           ) : menu.album ? (
             <>
-              {'rules' in menu.album ? <B data-feature="album.edit" onClick={() => albumAction('album.edit', menu.album!.id)} />
+              <MenuItem data-feature="lightbox.video" label={t('windows.video.export')}
+                onClick={() => command({ type: 'videoExport', action: 'start', albumID: menu.album!.id })} />
+              {'rules' in menu.album ? <B data-feature="album.edit" disabled={!!refusal} title={refusal} aria-description={refusal} onClick={() => albumAction('album.edit', menu.album!.id)} />
                 : <B data-feature="album.rename" disabled={!!get().state.protection} label={t('command.renameAlbum')} onClick={() => albumAction('album.rename', menu.album!.id)} />}
-              <B data-feature="album.delete" className="danger" onClick={() => albumAction('album.delete', menu.album!.id)} />
+              <B data-feature="album.delete" disabled={'rules' in menu.album ? !!refusal : !!get().state.protection}
+                title={'rules' in menu.album ? refusal : undefined} className="danger" onClick={() => albumAction('album.delete', menu.album!.id)} />
             </>
           ) : (
             <Action data-feature="library.empty" />
@@ -450,6 +456,8 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
   const removed = useUI((s) => (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.rollFor.get(id)?.removedAt))
   const [enabled, setEnabled] = useState<string[]>([])
   const offline = useUI((s) => missingIn(s.state).has(a.id))
+  const edgeBlock = useUI((s) => s.state.filmEdge?.blocked)
+  const edgeIssue = offline ? t('filmEdge.reason.offline') : edgeBlock && t('filmEdge.reason.' + edgeBlock)
   const changed = useUI((s) =>
     (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.state.changedExports.includes(id)),
   )
@@ -531,19 +539,23 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.reuse" label={rowLabel({ command: 'reuse' })} {...target('reuse')} />
           <Action menu data-feature="inspector.develop.auto-balance" {...target('autoBalance')} />
           <Action menu data-feature="match.show" {...target('matchReference')} />
-          {a.isConverted && !a.isSlide && (
-            <B
-              role="menuitem"
-              label={t('filmEdge.usePhoto')}
-              onClick={() => void command({ type: 'filmEdge', action: 'chooseSource', sourceID: a.id })}
-            />
+          {a.isConverted && !a.isSlide && !a.sourceCrop && (
+            <>
+              <B role="menuitem" label={t('filmEdge.usePhoto')} disabled={!!edgeIssue} title={edgeIssue}
+                onClick={() => void command({ type: 'filmEdge', action: 'chooseSource', sourceID: a.id })} />
+              <B role="menuitem" label={t('filmEdge.usePhoto120')} disabled={!!edgeIssue} title={edgeIssue}
+                onClick={() => void command({ type: 'filmEdge', action: 'chooseSource', sourceID: a.id, format: 'unperforated120' })} />
+            </>
           )}
           <SubMenu name="output">
             <Action menu data-feature="edit.external" label={rowLabel({ command: 'externalEdit' })} {...target('externalEdit')} />
+            <Action menu data-feature="sequence.compose" {...target('composeFrames')} />
             <Action menu data-feature="photoprint.show" {...target('printPhotos')} />
           </SubMenu>
           {offline && <Action data-feature="library.relink" {...target('relinkPhoto')} />}
           <Action data-feature="inspector.frame.split" {...target('split')} />
+          <Action menu data-feature="photo.three-light" aria-description={can('photo.three-light') ? undefined : rowRefusal('photo.three-light', get())} {...target('threeLight')} />
+          <Action menu data-feature="photo.exposure-bracket" aria-description={can('photo.exposure-bracket') ? undefined : rowRefusal('photo.exposure-bracket', get())} {...target('exposureBracket')} />
           {can('photo.stitch') && <Action menu data-feature="photo.stitch" {...target('stitch')} />}
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
@@ -602,6 +614,19 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     if (!strip) ui({ columns: cols })
   }, [strip, cols])
   const direction = strip ? 'scrollLeft' : 'scrollTop'
+  // One Tab stop per grid. Follow keyboard selection only in the pane
+  // that had focus, even when Home or End needs another virtualized row.
+  const pendingFocus = useRef<string>(undefined)
+  const entry = focus && ids.slice(from, end).includes(focus) ? focus : ids[from]
+  useLayoutEffect(() => {
+    const grid = ref.current!, active = document.activeElement
+    const inside = grid.contains(active) && active?.matches('[data-feature="contact.select"]')
+    if (focus && (inside || (pendingFocus.current === focus && active === document.body))) {
+      const next = grid.querySelector<HTMLButtonElement>('[data-focus=true]')
+      pendingFocus.current = next ? undefined : focus
+      next?.focus({ preventScroll: true })
+    } else pendingFocus.current = undefined
+  }, [focus, from, end, ref])
   useEffect(() => {
     const el = ref.current!,
       index = focus ? ids.indexOf(focus) : -1
@@ -716,6 +741,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 data-tip={[rolled ? a.filename + ' · ' + rollFor.get(id)?.name : a.filename, ...(strip ? (scan ?? []) : [])].join('\n')}
                 aria-label={spokenName(a, { index: i, count: ids.length, roll: rolled ? rollFor.get(id)?.name : undefined, offline: missing, changed, scan, part })}
                 data-feature="contact.select"
+                tabIndex={entry === id ? 0 : -1}
                 key={id}
                 className={s.cell}
                 aria-pressed={selection.includes(id)}

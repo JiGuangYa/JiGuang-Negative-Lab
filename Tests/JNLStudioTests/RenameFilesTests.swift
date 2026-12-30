@@ -127,7 +127,9 @@ struct RenameFilesTests {
         let store = library.store
         store.beginRename()
         let move = try #require(store.renameMoves.first)
-        try JSONEncoder().encode([move]).write(to: store.renameRecoveryURL, options: .atomic)
+        // This fixture has no earlier record to replace. Create it exclusively
+        // before exposing it to recovery, without a second staging rename.
+        try JSONEncoder().encode([move]).write(to: store.renameRecoveryURL, options: .withoutOverwriting)
         try move.identity.move(move.from, to: move.to)
         try Data([5]).write(to: move.from)
         store.recoverRename(in: store.rolls)

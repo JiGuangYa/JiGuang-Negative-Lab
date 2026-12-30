@@ -1,5 +1,7 @@
+import { sequenceLayout } from './frameSequence'
+import { sequenceBounds, sequencePapers } from '../bridge/generated/spec'
 import type {
-  RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PhotoPrintSettings, PixelRequest,
+  FrameSequenceSettings, ExportProofCrop, ExportRecipe, RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PhotoPrintSettings, PixelRequest,
 } from '../bridge/generated/studio'
 import { curveValues } from '../bridge/curve'
 import { around, flipY } from '../bridge/picture'
@@ -9,6 +11,7 @@ import { contactGrid, contactPage, frame, full, paperGrades } from '../bridge/ge
 import { printMap, type MapPage } from './printMap'
 type Work = {
   request: PixelRequest
+  proof?: { recipe: ExportRecipe; crop: ExportProofCrop }
   key: string
   index: number
   asset: FilmAsset
@@ -17,9 +20,11 @@ type Work = {
   look: number
   tilt: number
   revision?: string
+  softProof?: { enabled: boolean; intent: 0 | 1 | 2 | 3; gamutWarning: boolean; available: boolean }
   caption?: (string | false | undefined)[]
   card?: { name: string; film: string; note: string; hint: string; link: string; rows: [string, string][] }
   map?: MapPage
+  sequence?: { settings: FrameSequenceSettings; cells: Omit<Work, 'request' | 'key'>[] }
   contact?: {
     recipe: ContactSheetRecipe
     cells: (Omit<Work, 'request' | 'key'> & { texts: Record<ContactSheetAnnotation, string>; missing: boolean })[]
@@ -48,9 +53,14 @@ async function drain() {
   }
   pending.delete(job.key)
   try {
-    if (job.contact) await Promise.all(job.contact.cells.map((cell) => prepare(cell.index)))
+    if (job.sequence) await Promise.all(job.sequence.cells.map((cell) => prepare(cell.index)))
+    else if (job.contact) await Promise.all(job.contact.cells.map((cell) => prepare(cell.index)))
     else await prepare(job.index)
-    const { width, height, data } = job.contact
+    const { width, height, data } = job.proof
+      ? await demoJPEG(job, job.proof)
+      : job.sequence
+      ? combined(job, job.sequence)
+      : job.contact
       ? contactSheet(job, job.contact)
       : job.request.frame
         ? framed(render(job), job.request.frame, job.caption!)
@@ -81,6 +91,30 @@ async function drain() {
     setTimeout(drain, 0)
   }
 }
+// Browser demo only. Compress a small mock fixture and reopen it at 1:1.
+async function demoJPEG(job: Work, { recipe, crop }: NonNullable<Work['proof']>) {
+  const { fullWidth, fullHeight, left, top, width, height } = crop
+  const source = render({ ...job, request: { ...job.request, maxDimension: fullWidth } })
+  const canvas = new OffscreenCanvas(fullWidth, fullHeight), c = canvas.getContext('2d')!
+  const fixture = await createImageBitmap(source)
+  c.drawImage(fixture, 0, 0, fullWidth, fullHeight)
+  fixture.close()
+  if (recipe.sharpening) {
+    const detail = c.getImageData(0, 0, fullWidth, fullHeight)
+    const pixels = detail.data, original = pixels.slice()
+    const strength = { low: 0.3, standard: 0.6, high: 1 }[recipe.sharpening.strength]
+    for (let i = 4; i < pixels.length - 4; i++) {
+      pixels[i] += strength * (original[i] - (original[i - 4] + original[i + 4]) / 2)
+    }
+    c.putImageData(detail, 0, 0)
+  }
+  const jpeg = await canvas.convertToBlob({ type: 'image/jpeg', quality: recipe.jpegQuality })
+  const decoded = await createImageBitmap(jpeg)
+  c.drawImage(decoded, 0, 0)
+  decoded.close()
+  return c.getImageData(left, top, width, height)
+}
+
 type Context = OffscreenCanvasRenderingContext2D
 // Resolve against the page's virtual host even in the hashed worker bundle.
 // Decode once per scene, off the UI thread. Keep the transparent failures in
@@ -419,6 +453,22 @@ function render(job: Work) {
       dst[at + 2] = centerLuma + centerChroma[2] * (1 - amount) + average[2] * amount
     }
   }
+  // Mock adapter for the preview-only proof. A real host uses ColorSync or
+  // Little CMS. Keep this after development and restrict it to the canvas so
+  // thumbnails, exports and print payloads remain byte-for-byte unchanged.
+  if (request.purpose === 'preview' && job.softProof?.enabled && job.softProof.available && !request.original) {
+    const factor = [0.92, 0.88, 0.95, 0.9][job.softProof.intent]
+    for (let i = 0; i < dst.length; i += 4) {
+      const red = dst[i], green = dst[i + 1], blue = dst[i + 2]
+      const outOfGamut = red > 244 || green > 244 || blue > 244 || red < 10 || green < 10 || blue < 10
+      dst[i] = Math.min(255, red * factor)
+      dst[i + 1] = Math.min(255, green * factor)
+      dst[i + 2] = Math.min(255, blue * factor)
+      if (job.softProof.gamutWarning && outOfGamut) {
+        dst[i] = 255; dst[i + 1] = Math.min(dst[i + 1], 64); dst[i + 2] = Math.min(dst[i + 2], 64)
+      }
+    }
+  }
   return out
 }
 /** The negative without its dust. */
@@ -573,6 +623,21 @@ function recipeCard(image: ImageData, { name, film, note, hint, link, rows }: No
 }
 
 // JNLCore's PrintPlacement on an A4 printer that cannot reach the outer 4.2 mm.
+function combined(job: Work, { settings, cells }: NonNullable<Work['sequence']>) {
+  const layout = sequenceLayout(cells.map((x) => x.asset), settings, Math.min(job.request.maxDimension, sequenceBounds.preview))
+  const paper = new OffscreenCanvas(layout.width, layout.height).getContext('2d')!
+  paper.fillStyle = 'rgb(' + sequencePapers[settings.background].join(',') + ')'
+  paper.fillRect(0, 0, layout.width, layout.height)
+  for (const [i, cell] of cells.entries()) {
+    const [x, y, width, height] = layout.cells[i]
+    const image = render({ ...job, ...cell, request: { ...job.request, maxDimension: Math.max(128, width, height) } })
+    const photo = new OffscreenCanvas(image.width, image.height)
+    photo.getContext('2d')!.putImageData(image, 0, 0)
+    paper.drawImage(photo, x, y, width, height)
+  }
+  return paper.getImageData(0, 0, layout.width, layout.height)
+}
+
 function printed(photo: ImageData, { fit, margin }: PhotoPrintSettings, edge: number) {
   const unit = edge / 297,
     canvas = new OffscreenCanvas(Math.round(210 * unit), edge),

@@ -17,6 +17,9 @@ public enum ICCProfile {
         [0.436075, 0.222505, 0.013932], [0.385065, 0.716879, 0.097104], [0.143080, 0.060617, 0.714173]
     ]
 
+    /// Measured linear transmittance in the scan's sRGB channel basis.
+    public static let linearSRGB = profile(name: "JNL Linear sRGB", columns: sRGBColumns, curve: [0, 0, 0, 0], gray: false)
+
     /// Density code values, in the scan's channel basis. No display OETF.
     public static let flatDensity = profile(name: "JNL Flat Density", columns: sRGBColumns, curve: [0, 0, 0, 0], gray: false)
 

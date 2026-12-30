@@ -121,7 +121,7 @@ struct SidebarView: View {
                         .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
                         .disabled(!store.canPerform(.newAlbum))
-                        .help(store.title(for: .newAlbum))
+                        .help(store.albumEditRefusal?.text ?? store.title(for: .newAlbum))
                         .padding(.trailing, 8)
                 }
             }
@@ -422,6 +422,11 @@ struct SidebarView: View {
                 rollCommand(.exportRoll, roll)
                 // jnl-feature: library.export-changed
                 rollCommand(.reexportChanged, roll)
+                // jnl-feature: lightbox.video
+                Button(L10n.catalogueTitle("windows.video.export", fallback: "导出无声视频"), systemImage: "film") {
+                    store.startSlideshowVideo(ids: store.videoSourceIDs(rollID: roll.id))
+                }
+                .disabled(store.platform.videoEncoder == nil)
                 Divider()
                 // jnl-feature: library.contact-sheet
                 rollCommand(.contactSheet, roll)

@@ -11,6 +11,15 @@ macos_dir="$contents_dir/MacOS"
 resources_dir="$contents_dir/Resources"
 
 cd "$project_dir"
+# SwiftPM links the committed encoder archive directly. Verify its pinned
+# digest before compiling so a stale or altered binary cannot enter the app.
+avif_archive="$project_dir/Vendor/AVIF/macos-arm64/libavif.a"
+avif_archive_sha='9d5c3bbca041e424769f540e121954b67d383025f092c8537848b979aa0b4104'
+[[ -f "$avif_archive" ]] || { print -u2 'Missing committed libavif archive'; exit 1; }
+[[ "$(shasum -a 256 "$avif_archive" | awk '{print $1}')" == "$avif_archive_sha" ]] || {
+    print -u2 'Unexpected committed libavif archive checksum'
+    exit 1
+}
 # Pin both identifiers before compilation. APP_BUILD still supports Git-free test builds.
 source_commit=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null || true)
 if [[ -n "$source_commit" ]]; then
@@ -29,6 +38,11 @@ mkdir -p "$macos_dir" "$resources_dir"
 cp "$bin_dir/JiGuangNegativeLab" "$macos_dir/JiGuangNegativeLab"
 cp "$bin_dir/jnl" "$macos_dir/jnl"
 cp "$bin_dir/jnl-studio-cli" "$macos_dir/jnl-studio-cli"
+if [[ "$configuration" == release ]]; then
+    # Leave SwiftPM's binaries and dSYMs intact. Remove only debug and local
+    # symbols from the copies before signing the app and both helpers below.
+    xcrun strip -S -x -no_code_signature_warning "$macos_dir"/*
+fi
 cp "$project_dir/Support/Info.plist" "$contents_dir/Info.plist"
 
 set_plist_string() {
@@ -102,6 +116,8 @@ rm -rf "$icon_work_dir"
 
 cp "$project_dir/CHANGELOG.md" "$resources_dir/CHANGELOG.md"
 cp "$project_dir/Support/ThirdPartyNotices.md" "$resources_dir/ThirdPartyNotices.md"
+mkdir -p "$resources_dir/AVIF-Licenses"
+cp "$project_dir"/Support/AVIF-Licenses/* "$resources_dir/AVIF-Licenses/"
 for localization_dir in "$project_dir"/Support/Localization/*.lproj(N); do
     cp -R "$localization_dir" "$resources_dir/"
 done

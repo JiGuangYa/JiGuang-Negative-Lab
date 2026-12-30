@@ -133,7 +133,12 @@ Tests/WindowsServices/compare.sh raw Tests/.fixture-cache/e measurements
   balance and default to 0 EV. LibRaw supplies no automatic lens
   profile stage. No lens compensation is applied on top of a flat field.
 * The synthetic DNG exercises a non-centered active crop, portrait EXIF,
-  legacy coordinates and half-size preview. The other synthetic files are
+  legacy coordinates and half-size preview. `RawLinearLevelsTests` turns
+  this DNG into known sensor patches, including one- and three-channel
+  LinearRaw strips. It checks both crop axes at reduced size, exposure,
+  white balance, matrix mixing, sensor clipping and the legacy window.
+  `DNGPreviewRevisionTests` covers the import boundary, queue and cache.
+  The other synthetic files are
   generated with `compare.sh fixtures`, ImageIO, cwebp and FFmpeg.
 
 ## Test the updater offline

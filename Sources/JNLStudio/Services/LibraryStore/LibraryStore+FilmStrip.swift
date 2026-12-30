@@ -277,8 +277,8 @@ package extension LibraryStore {
         var removedIDs = Set<UUID>()
         var createdChildren: [FilmAsset] = []
         var affectedRollIDs = Set<UUID>()
-        let action = automaticTotal == nil ? "分割长条底片"
-            : L10n.catalogueTitle("split.batchAutoUndo", fallback: "逐条自动分割长条")
+        let action: EditAction = automaticTotal == nil ? .init(.split)
+            : .init("split.batchAutoUndo", fallback: "逐条自动分割长条")
         let sources = Set(layouts.map(\.sourceID))
         guard !refuseLocked(allAssets.filter { $0.sourceAssetID.map(sources.contains) == true }), registerUndo(action) else { return }
 
@@ -325,8 +325,11 @@ package extension LibraryStore {
                     originalFileInfo: source.originalFileInfo
                 )
                 child.isSlide = source.isSlide
+                child.dngPreviewRevision = source.dngPreviewRevision
                 child.retouchedFrom = source.retouchedFrom
                 child.stitchedFrom = source.stitchedFrom
+                child.threeLightFrom = source.threeLightFrom
+                child.exposureBracketFrom = source.exposureBracketFrom
                 child.isBlackAndWhite = source.isBlackAndWhite
                 child.otherMonochrome = source.otherMonochrome
                 return child

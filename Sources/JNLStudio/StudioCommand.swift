@@ -20,6 +20,7 @@ package enum StudioCommand: Hashable, Sendable {
     case contactSheet
     /// The selected photos on a printer, one to a page.
     case printPhotos
+    case composeFrames
     /// Pages and pictures for any browser.
     case webAlbum
     /// The table with the exposure notes of a roll.
@@ -46,6 +47,10 @@ package enum StudioCommand: Hashable, Sendable {
     case externalEdit
     /// Joins overlapping shots of one frame.
     case stitch
+    /// Review original exposures of the same negative under three lights.
+    case threeLight
+    /// Combine two or three captures of one negative at different exposure.
+    case exposureBracket
     case paste
     case selectivePaste
     /// The settings of the photo that was developed last.
@@ -217,6 +222,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .exportQueue: "exportQueue"
         case .contactSheet: "contactSheet"
         case .printPhotos: "printPhotos"
+        case .composeFrames: "composeFrames"
         case .webAlbum: "webAlbum"
         case .frameLog: "frameLog"
         case .newAlbum: "newAlbum"
@@ -241,6 +247,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .copyPhotos: "copyPhotos"
         case .externalEdit: "externalEdit"
         case .stitch: "stitch"
+        case .threeLight: "threeLight"
+        case .exposureBracket: "exposureBracket"
         case .paste: "paste"
         case .selectivePaste: "selectivePaste"
         case .reuse: "reuse"
@@ -425,8 +433,8 @@ package extension LibraryStore {
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
             .lightCheck, .retakes, .scanRigs, .backupNow, .restoreArchive, .cancelArchive,
-            .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .printPhotos, .frameLog, .newAlbum, .editAlbum, .deleteAlbum,
-            .newPhotoAlbum, .albumFromSelection, .renameAlbum, .removeFromAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .externalEdit, .stitch, .cancelShare, .copy, .paste,
+            .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .printPhotos, .composeFrames, .frameLog, .newAlbum, .editAlbum, .deleteAlbum,
+            .newPhotoAlbum, .albumFromSelection, .renameAlbum, .removeFromAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .externalEdit, .stitch, .threeLight, .exposureBracket, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .lock, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .restoreFade, .addMask,
@@ -499,6 +507,8 @@ package extension LibraryStore {
         case .retakes: return StudioMessage("retake.need", "本卷至少需要两张底片原片，不计虚拟副本和已分帧的底片。")
         case .reuse: return reuseRefusal
         case .filterRolls, .groupRolls: return canArrangeRolls ? nil : StudioMessage("studio.rollsTooFew", "图库里有两卷以上胶卷时才需要筛选和分组")
+        case .newAlbum, .editAlbum: return albumEditRefusal
+        case .deleteAlbum where selectedAlbum != nil: return albumEditRefusal
         case .arrange: return arrangeRefusal
         case .secondDisplay, .secondDisplayOn, .secondDisplayContent: return secondDisplayRefusal
         case .secondDisplayLock: return secondDisplay == nil ? StudioMessage("studio.secondDisplayClosed", "先在第二显示器显示照片") : StudioMessage("studio.selectFirst", "先选择一张照片")
@@ -521,7 +531,10 @@ package extension LibraryStore {
         case .ownRange: return ownRangeRefusal
         case .whiteSource: return whiteSourceRefusal(ofRoll: nil)
         case .fixedDust: return fixedDustRefusal(fixedDustPhotos())
+        case .composeFrames: return sequenceBlock
         case .stitch: return stitchRefusal
+        case .threeLight: return threeLightRefusal
+        case .exposureBracket: return exposureBracketRefusal
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
@@ -625,6 +638,7 @@ package extension LibraryStore {
         case .reexportChanged: L10n.catalogueTitle("command.reexportChanged", fallback: "重新导出改过的照片…")
         case .exportQueue: L10n.text("显示导出队列")
         case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
+        case .composeFrames: L10n.catalogueTitle("command.composeFrames", fallback: "拼接照片…")
         case .printPhotos: L10n.catalogueTitle("command.printPhotos", fallback: "打印照片…")
         case .webAlbum: L10n.catalogueTitle("command.webAlbum", fallback: "导出网页相册…")
         case .frameLog: L10n.catalogueTitle("command.frameLog", fallback: "拍摄记录表…")
@@ -653,6 +667,8 @@ package extension LibraryStore {
         case .copyPhotos: L10n.catalogueTitle("command.copyPhotos", fallback: "拷贝照片")
         case .externalEdit: externalEditTitle
         case .stitch: L10n.catalogueTitle("command.stitch", fallback: "拼接翻拍")
+        case .threeLight: L10n.catalogueTitle("command.threeLight", fallback: "合成 RGB 底片…")
+        case .exposureBracket: L10n.catalogueTitle("command.exposureBracket", fallback: "合成包围曝光底片…")
         case .paste: pasteTitle
         case .selectivePaste: L10n.text("选择性粘贴显影设置…")
         case .reuse: reuseTitle
@@ -816,8 +832,8 @@ package extension LibraryStore {
             up ? L10n.catalogueTitle("command.fineTune.temperature.up", fallback: "偏暖")
                 : L10n.catalogueTitle("command.fineTune.temperature.down", fallback: "偏冷")
         case .clearFilter: L10n.text("清除筛选")
-        case .undo: L10n.text("撤销")
-        case .redo: L10n.text("重做")
+        case .undo: historyTitle(undo: true)
+        case .redo: historyTitle(undo: false)
         case .sidebar: L10n.text("边栏")
         case .photoOnly: L10n.text("只留照片")
         case .settings: L10n.text("设置")
@@ -864,8 +880,11 @@ package extension LibraryStore {
             case .removeFromAlbum: return canEditPhotoAlbums && selectedPhotoAlbum != nil
             case .arrange: return showsAlbumOrder && canEditPhotoAlbums
             case .reveal: return !isSourceMissing(asset)
+            case .composeFrames: return selectedAssetIDs.contains(id) && sequenceBlock == nil
             case .copyPhotos, .printPhotos: return !isBatchRunning
             case .stitch: return selectedAssetIDs.contains(id) && stitchRefusal == nil
+            case .threeLight: return selectedAssetIDs.contains(id) && threeLightRefusal == nil
+            case .exposureBracket: return selectedAssetIDs.contains(id) && exposureBracketRefusal == nil
             case .externalEdit: return !isBatchRunning && !isLibraryWriteProtected && !isSourceMissing(asset)
             case .exportSelection, .exportPrevious:
                 return !exportWaits(for: selectedAssetIDs.contains(id) ? selectedAssets : [asset]) && exportQueueWriteProtection == nil
@@ -874,7 +893,7 @@ package extension LibraryStore {
             }
         }
         return switch command {
-        case .importPhotos: !isBatchRunning && !isImporting
+        case .importPhotos: !isBatchRunning && !isImporting && interruptedImport == nil
         case .lightCheck: activeFlatFieldProfile?.isValid == true && !isImportingFlatField
         case .retakes: canFindRetakes(roll?.id)
         case .scanRigs: true
@@ -898,7 +917,10 @@ package extension LibraryStore {
         case .copyPhotos: selectedAsset != nil && selectedSection != .trash && !isBatchRunning
         case .externalEdit: canEditExternally
         case .stitch: stitchRefusal == nil
+        case .threeLight: threeLightRefusal == nil
+        case .exposureBracket: exposureBracketRefusal == nil
         case .printPhotos: canPrintPhotos
+        case .composeFrames: sequenceBlock == nil
         case .paste: canPasteAdjustments
         case .selectivePaste: canPasteAdjustments
         case .reuse: canReuseDevelopment
@@ -960,7 +982,8 @@ package extension LibraryStore {
         case .automaticAperture: filmAnalysis?.isManuallyAdjusted == true && !isPhotoHeld(framing: true)
         case .batch: !batchConversionCandidates.isEmpty && !isBatchRunning
         case .cancelBatch: isBatchRunning
-        case .compare: !isRendering && (source == .keyboard ? selectedAsset != nil : canDevelopSelection)
+        case .compare where source == .keyboard: selectedAsset != nil && (!isRendering || canInterruptOriginal)
+        case .compare: !isRendering && canDevelopSelection
         case .rotateLeft: canDevelopSelection && !isSelectionHeld(framing: true)
         case .rotateRight: canDevelopSelection && !isSelectionHeld(framing: true)
         case .flip: canDevelopSelection && !isSelectionHeld(framing: true)
@@ -1041,7 +1064,7 @@ package extension LibraryStore {
         case .brushLarger: spatialEditingMode == .healSpots
         case .removeSpot: spatialEditingMode == .healSpots && selectedHealSpotID != nil
         case .relinkPhoto: false
-        case .importRoll: roll != nil && !isBatchRunning && !isImporting
+        case .importRoll: roll != nil && !isBatchRunning && !isImporting && interruptedImport == nil
         case .rawPolicy: roll != nil && !isBatchRunning
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isDeveloped } == true
         case .exportRoll: roll.map { roll in roll.assets.contains { $0.trashedAt == nil } && !exportWaits(for: roll.assets) } == true
@@ -1074,7 +1097,7 @@ package extension LibraryStore {
     /// later click cannot redirect the command to another photo.
     @discardableResult
     func perform(_ command: StudioCommand, source: StudioCommand.Source = .menu,
-                 extending: Bool = false, stripState: FilmStripSplitState? = nil) -> Bool {
+                 extending: Bool = false, stripState: FilmStripSplitState? = nil, albumStem: String? = nil) -> Bool {
         guard canPerform(command, source: source) else {
             // A menu greys the item out; a key would do nothing without a word.
             guard source == .keyboard, let reason = refusal(of: command) else { return false }
@@ -1124,8 +1147,8 @@ package extension LibraryStore {
         case .deleteAlbum:
             if let album = photoAlbum(for: source) { deletePhotoAlbumWithConfirmation(album.id) }
             else if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }
-        case .newPhotoAlbum: newPhotoAlbum(collecting: false)
-        case .albumFromSelection: newPhotoAlbum(collecting: true)
+        case .newPhotoAlbum: newPhotoAlbum(collecting: false, stem: albumStem)
+        case .albumFromSelection: newPhotoAlbum(collecting: true, stem: albumStem)
         case .renameAlbum: if let album = photoAlbum(for: source) { renamePhotoAlbumWithPrompt(album.id) }
         case .toggleAlbum(let id): toggleAlbum(id)
         case .removeFromAlbum: removeSelectionFromAlbum()
@@ -1138,7 +1161,10 @@ package extension LibraryStore {
         case .copyPhotos: copyPhotos()
         case .externalEdit: editExternally()
         case .stitch: stitchSelection()
+        case .threeLight: reviewThreeLight()
+        case .exposureBracket: reviewExposureBracket()
         case .printPhotos: beginPhotoPrint()
+        case .composeFrames: beginFrameSequence()
         case .paste: pasteAdjustments()
         case .selectivePaste: pasteAdjustmentsSelectively()
         case .reuse: reuseLastDevelopment()

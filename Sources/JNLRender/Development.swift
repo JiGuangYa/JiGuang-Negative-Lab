@@ -190,6 +190,7 @@ struct Monochrome: Sendable {
 struct Processing: Sendable {
     let development: Developer?
     let flatDensity: DensityDevelopmentProfile?
+    let linearNegative: Bool
     let wb: RGB?
     let tone: GlobalTone
     let masks: [Local]
@@ -224,6 +225,7 @@ struct Processing: Sendable {
             apertureMin = SIMD2(Float(aperture.x), Float(aperture.y))
             apertureMax = apertureMin + SIMD2(Float(aperture.width), Float(aperture.height))
         }
+        if case .export(let recipe) = request.target { linearNegative = recipe.isLinearDNG } else { linearNegative = false }
         if flatMaster {
             development = nil
             flatDensity = analysis.map {
@@ -281,6 +283,7 @@ struct Processing: Sendable {
     }
 
     @inline(__always) func apply(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
+        if linearNegative { return raw }
         if let window, window.masks(x, y) { return border }
         return picture(raw, x, y)
     }

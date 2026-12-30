@@ -423,7 +423,7 @@ package extension Array where Element == DevelopmentPreset {
 package extension ExportJob {
     /// A queued job renders its own snapshot even if the catalog later changes.
     var missingColorLookWarning: String? {
-        !recipe.isFlatMaster && asset.adjustments.rendered.colorLookID != nil && colorLook == nil
+        !recipe.isNegativeMaster && asset.adjustments.rendered.colorLookID != nil && colorLook == nil
             ? L10n.text("LUT 不可用，本次按无 LUT 导出") : nil
     }
 }
@@ -536,6 +536,10 @@ package struct OriginalFileInfo: Codable, Hashable, Sendable {
         return Self(width: width, height: height, byteCount: values?.fileSize, modifiedAt: values?.contentModificationDate)
     }
 
+    func withVerifiedDate(_ date: Date) -> Self {
+        Self(width: width, height: height, byteCount: byteCount, modifiedAt: date)
+    }
+
     private init(width: Int, height: Int, byteCount: Int?, modifiedAt: Date?) {
         self.width = width
         self.height = height
@@ -577,7 +581,13 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// Never infer a saved asset's coordinate system from its file.
     package var rawSourceOrientation: RAWSourceOrientation?
     package var rawEXIFOrientation: Int?
+    /// Revision 1 uses the full active area of a linear DNG in reduced previews.
+    /// Missing on older imports, including snapshots in the export queue.
+    package var dngPreviewRevision: Int?
     package var originalFileInfo: OriginalFileInfo?
+    /// Recorded only after the photographer reviews a complete file check.
+    /// Retain this across moves and relinks so they cannot attest new bytes.
+    package var sourceSHA256: String?
     /// Named states of the development, oldest first. Missing before 0.26.
     package var snapshots: [DevelopmentSnapshot]?
     /// The photo a virtual copy was made from. The copies of one photo share
@@ -615,6 +625,11 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var retouchedFrom: UUID?
     /// The shots this original was joined from. Their flat field is in it.
     package var stitchedFrom: [UUID]?
+    /// Originals of a three-light negative, always in R, G, B order.
+    package var threeLightFrom: [UUID]?
+    /// Originals of an exposure-bracket negative, in the photographer's
+    /// chosen order. Missing on libraries written before bracket merging.
+    package var exposureBracketFrom: [UUID]?
     /// On a shot: the original it became a part of. Both are missing before
     /// 0.35 and in photos that were never joined.
     package var stitchedInto: UUID?
@@ -786,6 +801,7 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
             rawEXIFOrientation: rawEXIFOrientation, originalFileInfo: originalFileInfo
         )
         copy.cropBeforeRAWPolicyChange = cropBeforeRAWPolicyChange
+        copy.dngPreviewRevision = dngPreviewRevision
         copy.copyOf = familyID
         copy.copyIndex = index
         copy.record = record
@@ -795,6 +811,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         copy.isSlide = isSlide
         copy.retouchedFrom = retouchedFrom
         copy.stitchedFrom = stitchedFrom
+        copy.threeLightFrom = threeLightFrom
+        copy.exposureBracketFrom = exposureBracketFrom
         copy.otherDevelopment = otherDevelopment
         copy.isBlackAndWhite = isBlackAndWhite
         copy.otherMonochrome = otherMonochrome

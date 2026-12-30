@@ -155,6 +155,16 @@
 .group select {
   max-width: 100%;
 }
+/* Let both repair pickers use the space after their labels. If the two
+   natural widths do not fit, the ComboBox takes the full next row. */
+.body > label:has(select:is([data-feature='heal.mode'], [data-feature='heal.method'])) {
+  > :global(.grow) {
+    flex: none;
+  }
+  > span:has(select) {
+    flex: 1 0 auto;
+  }
+}
 .two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -273,7 +283,14 @@
 .history button[data-future='true'] {
   opacity: 0.55;
 }
+.history button span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .history time {
+  flex: none;
   font-variant-numeric: tabular-nums;
 }
 
@@ -375,6 +392,13 @@
 .group[data-shown='true'] {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+/* Keep Change and Remove stationary while the thumbnail is decoding. */
+.edgeSource,
+.edgeSource canvas {
+  width: 40px;
+  height: 32px;
+  object-fit: contain;
+}
 .edgeFrames {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -390,4 +414,9 @@
 }
 .edgeFrames > button > span {
   max-width: 100%;
+}
+.edgeFrames canvas {
+  width: 100%;
+  height: 92px;
+  object-fit: contain;
 }

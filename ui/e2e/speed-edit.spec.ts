@@ -75,12 +75,15 @@ test('every selected photo keeps its distance to the others', async ({ page }) =
 })
 
 test('two taps and a double click while held go back to the default', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   await field(page, 'exposure').fill('0.8')
   await field(page, 'exposure').press('Enter')
   await page.keyboard.press('e')
   await expect(field(page, 'exposure')).toHaveValue(/^0\.8/)
+  // The single tap must not be the first half of the pair.
+  await page.clock.runFor(400)
   await tapTwice(page, 'e')
+  await page.clock.resume()
   await expect.poll(() => read(page, 'exposure')).toBe(defaults.exposure)
   await page.keyboard.press('Control+z')
   await expect.poll(() => read(page, 'exposure')).toBe(0.8)
@@ -94,7 +97,7 @@ test('two taps and a double click while held go back to the default', async ({ p
 })
 
 test('a letter shared with a command still does it on a tap', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   await page.keyboard.press('Control+/')
   const dialog = page.locator('dialog[open]')
   await expect(dialog.getByRole('heading', { name: '按键调整' })).toBeVisible()
@@ -115,6 +118,7 @@ test('a letter shared with a command still does it on a tap', async ({ page }) =
   const warning = page.locator('[data-feature="preview.clipping"]').first()
   await expect(warning).toBeHidden()
   await page.keyboard.press('j')
+  await page.clock.resume()
   await expect(warning).toBeVisible()
   await page.keyboard.down('j')
   await page.keyboard.press('ArrowRight')
@@ -175,11 +179,12 @@ for (const scheme of ['light', 'dark'] as const)
   })
 
 test('a command with Ctrl ends the hold, and the message about skipped photos stays readable', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   const start = await read(page, 'exposure')
   await middle(page)
   await page.keyboard.down('e')
   await page.keyboard.press('ArrowRight')
+  await page.clock.runFor(16)
   await expect.poll(() => read(page, 'exposure')).toBeCloseTo(start + 0.05, 2)
   await page.keyboard.press('Control+z')
   await expect.poll(() => read(page, 'exposure')).toBeCloseTo(start, 2)
@@ -193,6 +198,7 @@ test('a command with Ctrl ends the hold, and the message about skipped photos st
   await page.keyboard.press('Control+a')
   await page.keyboard.down('e')
   await page.keyboard.press('ArrowRight')
+  await page.clock.runFor(16) // Flush this frame's edit without expiring the message.
   const message = page.locator('main [role=status].acrylic')
   await expect(message).toBeVisible()
   await expect.poll(async () => {

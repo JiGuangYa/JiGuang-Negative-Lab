@@ -37,13 +37,13 @@ package extension LibraryStore {
 
     internal func holdCastView(_ key: String) {
         guard canShowCastView else { return }
-        castHold = CastHold(key: key, since: .now, before: isCastViewOn)
+        castHold = CastHold(key: key, since: inputTime(), before: isCastViewOn)
     }
 
     internal func releaseCastView(_ key: String) -> Bool {
         guard let hold = castHold, hold.key == key else { return false }
         castHold = nil
-        if hold.since.duration(to: .now) >= Self.holdDuration { showsCastView = hold.before }
+        if hold.since.duration(to: inputTime()) >= Self.holdDuration { showsCastView = hold.before }
         return true
     }
 

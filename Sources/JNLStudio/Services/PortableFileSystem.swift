@@ -9,8 +9,32 @@ import Darwin
 import WinSDK
 import struct Foundation.UUID
 
-private enum WindowsFile {
+package enum WindowsFile {
+    static func isLocalDrive(_ url: URL) -> Bool {
+        let path = url.path.drop(while: { $0 == "/" })
+        guard path.first?.isLetter == true, path.dropFirst().first == ":" else { return false }
+        let root = String(path.prefix(2)) + "\\"
+        let drive = root.withCString(encodedAs: UTF16.self) { GetDriveTypeW($0) }
+        return drive == DWORD(DRIVE_FIXED) || drive == DWORD(DRIVE_REMOVABLE) || drive == DWORD(DRIVE_RAMDISK)
+    }
+
+    /// Only file operations see the extended namespace. Retain the caller's
+    /// original URL for library records, CLI arguments and JSON output.
+    package static func accessPath(_ url: URL) -> String {
+        let path = url.path
+        // Creating directories can hit the limit twelve characters earlier.
+        return path.utf16.count >= Int(MAX_PATH) - 12 || path.hasPrefix("//?/") ? nativePath(path) : path
+    }
+
+    package static func withCodecPath<T>(_ url: URL, _ body: (LPCWSTR) -> T) -> T {
+        accessPath(url).withCString(encodedAs: UTF16.self, body)
+    }
+
     static func withPath<T>(_ path: String, _ body: (LPCWSTR) -> T) -> T {
+        nativePath(path).withCString(encodedAs: UTF16.self, body)
+    }
+
+    private static func nativePath(_ path: String) -> String {
         var native = path.replacingOccurrences(of: "/", with: "\\")
         if native.hasPrefix("\\"), native.dropFirst(2).first == ":" { native.removeFirst() }
         // An attempt plus an XMP sidecar can exceed MAX_PATH even when the
@@ -23,7 +47,63 @@ private enum WindowsFile {
         } else if native.dropFirst().hasPrefix(":\\") {
             native = "\\\\?\\" + native
         }
-        return native.withCString(encodedAs: UTF16.self, body)
+        return native
+    }
+
+    /// A new CLI output directory can have several missing ancestors.
+    /// Create them without depending on long-path policy or a shell API.
+    static func createFolders(_ folder: URL) throws {
+        var current = folder.standardizedFileURL
+        var missing = [URL]()
+        while true {
+            let (flags, code) = withPath(current.path) { (GetFileAttributesW($0), GetLastError()) }
+            if flags != INVALID_FILE_ATTRIBUTES {
+                guard flags & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 else { throw CocoaError(.fileWriteFileExists) }
+                break
+            }
+            let parent = current.deletingLastPathComponent()
+            guard (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND),
+                  parent.path.utf16.count < current.path.utf16.count else { throw error(code) }
+            missing.append(current)
+            current = parent
+        }
+        for directory in missing.reversed() {
+            try Task.checkCancellation()
+            let code = withPath(directory.path) { CreateDirectoryW($0, nil) ? DWORD(0) : GetLastError() }
+            if code == ERROR_ALREADY_EXISTS, (try? ExportDirectory(directory)) != nil { continue }
+            guard code == 0 else { throw error(code) }
+        }
+    }
+
+    static func attributes(_ url: URL) -> DWORD? {
+        let flags = withPath(url.path) { GetFileAttributesW($0) }
+        return flags == INVALID_FILE_ATTRIBUTES ? nil : flags
+    }
+
+    /// Keep the user's path spelling even when a nested scan is much deeper
+    /// than the input folder. Never follow a directory junction.
+    static func commandInputs(_ root: URL) -> [URL]? {
+        guard let flags = attributes(root), flags & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 else { return nil }
+        var result = [URL](), stack = [root]
+        while let directory = stack.popLast() {
+            if Task.isCancelled { return [] }
+            var entry = WIN32_FIND_DATAW()
+            let search = withPath(directory.path + "/*") { FindFirstFileW($0, &entry) }
+            guard let search, search != INVALID_HANDLE_VALUE else { continue }
+            defer { FindClose(search) }
+            repeat {
+                if Task.isCancelled { return [] }
+                let name = withUnsafeBytes(of: entry.cFileName) {
+                    String(decoding: $0.bindMemory(to: UInt16.self).prefix { $0 != 0 }, as: UTF16.self)
+                }
+                let flags = entry.dwFileAttributes
+                if name.hasPrefix(".") || flags & DWORD(FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_REPARSE_POINT) != 0 { continue }
+                let folder = flags & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0
+                let url = directory.appendingPathComponent(name, isDirectory: folder)
+                if folder { stack.append(url) } else { result.append(url) }
+            } while FindNextFileW(search, &entry)
+        }
+        return result
     }
 
     static func error(_ code: DWORD = GetLastError()) -> NSError {
@@ -61,12 +141,15 @@ private struct FileIdentity: Codable, Hashable {
         let file = try WindowsFile.open(path, access: DWORD(FILE_READ_ATTRIBUTES),
                                         noFollow: !directory, directory: directory)
         defer { CloseHandle(file) }
-        try self.init(file, rejectReparsePoint: !directory)
+        try self.init(file, rejectReparsePoint: !directory, requireDirectory: directory)
     }
 
-    init(_ file: HANDLE, rejectReparsePoint: Bool = false) throws {
+    init(_ file: HANDLE, rejectReparsePoint: Bool = false, requireDirectory: Bool = false) throws {
         var info = BY_HANDLE_FILE_INFORMATION()
         guard GetFileInformationByHandle(file, &info) else { throw WindowsFile.error() }
+        if requireDirectory && info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0 {
+            throw CocoaError(.fileReadUnknown)
+        }
         if rejectReparsePoint && info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
             throw CocoaError(.fileWriteNoPermission)
         }
@@ -109,6 +192,47 @@ extension FolderWatch {
     }
 }
 
+/// Re-read from the path, without Foundation's URL resource cache. Both
+/// timestamps matter when an editor preserves the last modification date.
+struct SourceFileRevision: Codable, Hashable, Sendable {
+    let device: UInt64
+    let inode: UInt64
+    let size: Int64
+    let modified: SIMD2<Int>
+    let changed: SIMD2<Int>
+
+    init?(_ url: URL) {
+        #if os(Windows)
+        guard let fd = try? WindowsFile.open(url.path, access: DWORD(FILE_READ_ATTRIBUTES)) else { return nil }
+        defer { CloseHandle(fd) }
+        guard let identity = try? FileIdentity(fd) else { return nil }
+        var sizeOnDisk = LARGE_INTEGER()
+        var basic = FILE_BASIC_INFO()
+        guard GetFileInformationByHandleEx(fd, FileBasicInfo, &basic, DWORD(MemoryLayout<FILE_BASIC_INFO>.size)),
+              basic.FileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0,
+              GetFileSizeEx(fd, &sizeOnDisk) else { return nil }
+        device = UInt64(identity.volume)
+        inode = identity.index
+        size = sizeOnDisk.QuadPart
+        modified = SIMD2(Int(basic.LastWriteTime.QuadPart), 0)
+        changed = SIMD2(Int(basic.ChangeTime.QuadPart), 0)
+        #else
+        var info = stat()
+        guard stat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
+        device = UInt64(truncatingIfNeeded: info.st_dev)
+        inode = UInt64(info.st_ino)
+        size = Int64(info.st_size)
+        #if canImport(Darwin)
+        modified = SIMD2(info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
+        changed = SIMD2(info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)
+        #else
+        modified = SIMD2(info.st_mtim.tv_sec, info.st_mtim.tv_nsec)
+        changed = SIMD2(info.st_ctim.tv_sec, info.st_ctim.tv_nsec)
+        #endif
+        #endif
+    }
+}
+
 /// A file can be replaced without changing the library asset or its URL.
 package struct PreviewSourceIdentity: Equatable, Sendable {
     package let id: UUID
@@ -121,40 +245,23 @@ package struct PreviewSourceIdentity: Equatable, Sendable {
     package let orientation: RAWSourceOrientation?
     package let crop: NormalizedRect?
     package let rawDecodeRevision: RawDecodeRevision
+    package let legacyDNGPreview: Bool
 
     package init?(_ asset: FilmAsset) {
         id = asset.id
         url = asset.url
-        #if os(Windows)
-        guard let fd = try? WindowsFile.open(url.path, access: DWORD(FILE_READ_ATTRIBUTES)) else { return nil }
-        defer { CloseHandle(fd) }
-        guard let identity = try? FileIdentity(fd) else { return nil }
-        var sizeOnDisk = LARGE_INTEGER()
-        var basic = FILE_BASIC_INFO()
-        guard GetFileInformationByHandleEx(fd, FileBasicInfo, &basic, DWORD(MemoryLayout<FILE_BASIC_INFO>.size)),
-              GetFileSizeEx(fd, &sizeOnDisk) else { return nil }
-        device = UInt64(identity.volume)
-        inode = identity.index
-        size = sizeOnDisk.QuadPart
-        modified = SIMD2(Int(basic.LastWriteTime.QuadPart), 0)
-        changed = SIMD2(Int(basic.ChangeTime.QuadPart), 0)
-        #else
-        var info = stat()
-        guard stat(asset.url.path, &info) == 0 else { return nil }
-        device = UInt64(truncatingIfNeeded: info.st_dev)
-        inode = UInt64(info.st_ino)
-        size = Int64(info.st_size)
-        #if canImport(Darwin)
-        modified = SIMD2(info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
-        changed = SIMD2(info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)
-        #else
-        modified = SIMD2(info.st_mtim.tv_sec, info.st_mtim.tv_nsec)
-        changed = SIMD2(info.st_ctim.tv_sec, info.st_ctim.tv_nsec)
-        #endif
-        #endif
+        guard let file = SourceFileRevision(url) else { return nil }
+        device = file.device
+        inode = file.inode
+        size = file.size
+        modified = file.modified
+        changed = file.changed
         orientation = asset.rawSourceOrientation
         crop = asset.sourceCrop
         rawDecodeRevision = asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
+        // The decoder checks the file type. Relinking must never opt an old
+        // asset into a different preview window just by changing its suffix.
+        legacyDNGPreview = (asset.dngPreviewRevision ?? 0) < 1
     }
 }
 
@@ -308,6 +415,10 @@ final class LibraryWriteLock: @unchecked Sendable {
         return false
     }
 
+    /// A volume may allow catalog saves without supporting advisory locks.
+    /// An interrupted writer and a concurrent one are indistinguishable there.
+    var hasExclusiveAccess: Bool { identity != nil && isValid() }
+
     func isValid() -> Bool {
         mutex.withLock {
             guard !invalid else { return false }
@@ -355,8 +466,36 @@ final class LibraryWriteLock: @unchecked Sendable {
     }
 }
 
+/// A mount point can still be a directory after the selected disk goes away.
+/// Compare the actual folder, following junctions and links on both platforms.
+struct ExportDirectory: Hashable, Sendable {
+    struct Changed: Error {}
+    #if os(Windows)
+    private let identity: FileIdentity
+    #else
+    private let device: dev_t
+    private let inode: ino_t
+    #endif
+
+    init(_ folder: URL) throws {
+        #if os(Windows)
+        identity = try FileIdentity(path: folder.path, directory: true)
+        #else
+        var info = stat()
+        guard stat(folder.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard (info.st_mode & S_IFMT) == S_IFDIR else { throw Changed() }
+        device = info.st_dev
+        inode = info.st_ino
+        #endif
+    }
+
+    func check(_ folder: URL) throws {
+        guard try Self(folder) == self else { throw Changed() }
+    }
+}
+
 /// Even a destination selected a moment ago may already belong to another process.
-struct ExportFile {
+struct ExportFile: Sendable {
     private static let ownerAttribute = "com.jiguang.negative-lab.export-job"
     private static let prefix = ".jnl-export-"
     #if JNL_STORE_DIAGNOSTICS
@@ -366,12 +505,13 @@ struct ExportFile {
     @TaskLocal static var beforeFallbackRename: (@Sendable (URL) throws -> Void)?
     #endif
     private let jobID: UUID
+    private let directory: ExportDirectory
     let temporaryURL: URL
     private var claim: StagingClaim?
 
     // ImageIO may replace the staging inode. Track the job across that change
     // so a second worker cannot mistake an active export for a crashed one.
-    private final class StagingClaim {
+    private final class StagingClaim: Sendable {
         static let active = Mutex(Set<UUID>())
         let id: UUID
 
@@ -385,9 +525,12 @@ struct ExportFile {
         }
     }
 
-    init(for job: ExportJob, attemptID: UUID = UUID()) throws {
+    init(for job: ExportJob, attemptID: UUID = UUID(), directory expected: ExportDirectory? = nil) throws {
         let folder = job.destinationURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Only callers that explicitly create their output folder (CLI) do
+        // so. A queue job must never create a missing mount point here.
+        directory = try ExportDirectory(folder)
+        if let expected, expected != directory { throw ExportDirectory.Changed() }
         jobID = job.id
         // A new writer may recover this job while the old encoder is still running.
         let stem = "\(Self.prefix)\(job.id.uuidString)-"
@@ -396,7 +539,7 @@ struct ExportFile {
         claim = try StagingClaim(jobID)
         // Startup may have missed the pre-attempt layout on an offline volume.
         let legacy = folder.appendingPathComponent(stem + image).path
-        if Self.regularFileDate(legacy) != nil { Self.removeFile(legacy) }
+        if !job.recipe.isLinearDNG, Self.regularFileDate(legacy) != nil { Self.removeFile(legacy) }
         #if os(Windows)
         let handle = try WindowsFile.open(temporaryURL.path, access: UInt32(GENERIC_WRITE), disposition: UInt32(CREATE_NEW))
         CloseHandle(handle)
@@ -422,7 +565,9 @@ struct ExportFile {
     }
 
     func discardIfNeeded() {
-        if claim != nil { Self.removeFile(temporaryURL.path) }
+        if claim != nil, (try? directory.check(temporaryURL.deletingLastPathComponent())) != nil {
+            Self.removeFile(temporaryURL.path)
+        }
     }
 
     /// False means the caller must reserve and persist another destination.
@@ -432,6 +577,7 @@ struct ExportFile {
         to destination: URL, replacing: OriginalIdentity? = nil, canPublish: () -> Bool = { true }
     ) throws -> Bool {
         try Self.checkPublication(canPublish)
+        try directory.check(temporaryURL.deletingLastPathComponent())
         // Embedding XMP may replace the staging inode, so mark it afterwards.
         // A missing marker only costs crash recovery. Storage errors still
         // put the integrity of the image itself in doubt.
@@ -482,13 +628,17 @@ struct ExportFile {
 
     /// Fails before rendering when the file could not be replaced afterwards.
     static func checkReplaceable(_ url: URL) throws {
-        guard FileManager.default.isWritableFile(atPath: url.path) else { throw ExportReplaceError.readOnly }
         #if os(Windows)
+        guard let flags = WindowsFile.attributes(url), flags & DWORD(FILE_ATTRIBUTE_READONLY) == 0,
+              FileManager.default.isWritableFile(atPath: WindowsFile.accessPath(url))
+        else { throw ExportReplaceError.readOnly }
         do {
             CloseHandle(try WindowsFile.open(url.path, access: UInt32(DELETE), noFollow: true))
         } catch let error as NSError {
             throw replaceError(DWORD(truncatingIfNeeded: error.code))
         }
+        #else
+        guard FileManager.default.isWritableFile(atPath: url.path) else { throw ExportReplaceError.readOnly }
         #endif
     }
 
@@ -500,14 +650,19 @@ struct ExportFile {
         return inUse.contains { DWORD($0) == code } ? ExportReplaceError.inUse : WindowsFile.error(code)
     }
 
-    private mutating func replace(_ old: OriginalIdentity, at destination: URL, canPublish: () -> Bool) throws -> Bool {
-        let file = try WindowsFile.open(temporaryURL.path, access: UInt32(GENERIC_WRITE))
+    func flushEncodedImage() throws {
+        try directory.check(temporaryURL.deletingLastPathComponent())
+        let file = try WindowsFile.open(temporaryURL.path, access: UInt32(GENERIC_WRITE), noFollow: true)
         var size = LARGE_INTEGER()
         let measured = GetFileSizeEx(file, &size), flushed = FlushFileBuffers(file)
         let code = GetLastError()
         CloseHandle(file)
         guard measured, size.QuadPart > 0 else { throw ExportReplaceError.empty }
         guard flushed else { throw WindowsFile.error(code) }
+    }
+
+    private mutating func replace(_ old: OriginalIdentity, at destination: URL, canPublish: () -> Bool) throws -> Bool {
+        try flushEncodedImage()
         try Self.checkPublication(canPublish)
         guard (try? OriginalIdentity(destination)) == old else { return false }
         let result = WindowsFile.withPath(temporaryURL.path) { from in
@@ -534,7 +689,8 @@ struct ExportFile {
         }
     }
 
-    private mutating func replace(_ old: OriginalIdentity, at destination: URL, canPublish: () -> Bool) throws -> Bool {
+    func flushEncodedImage() throws {
+        try directory.check(temporaryURL.deletingLastPathComponent())
         let descriptor = open(temporaryURL.path, O_RDONLY | O_NOFOLLOW)
         guard descriptor >= 0 else { throw Self.error(errno) }
         var info = stat()
@@ -542,6 +698,10 @@ struct ExportFile {
         close(descriptor)
         guard measured == 0, info.st_size > 0 else { throw ExportReplaceError.empty }
         guard synced == 0 || [EINVAL, ENOTSUP].contains(code) else { throw Self.error(code) }
+    }
+
+    private mutating func replace(_ old: OriginalIdentity, at destination: URL, canPublish: () -> Bool) throws -> Bool {
+        try flushEncodedImage()
         let new = try OriginalIdentity(temporaryURL)
         try Self.checkPublication(canPublish)
         guard (try? OriginalIdentity(destination)) == old else { return false }
@@ -779,10 +939,14 @@ struct ExportFile {
                 // The outer XMP UUID is random. Older queues embedded XMP
                 // directly into the destination, before staging was added.
                 let target = parts(of: name, after: ".jnl-metadata-")?.suffix
-                // JNL only ever stages JPEG and TIFF output. Anything else
-                // with a similar name is not ours to delete, however old.
-                guard isStagedOutput(target ?? name) else { continue }
                 let owner = parts(of: target ?? name, after: prefix)
+                // DNG can itself be a camera original. No legacy DNG staging
+                // or XMP pass exists. Recognize only our precise attempt name.
+                if !isStagedOutput(target ?? name) {
+                    guard target == nil, let owner,
+                          parts(of: owner.suffix, after: "")?.suffix == "image.dng",
+                          jobs.contains(where: { $0.id == owner.id && $0.recipe.isLinearDNG }) else { continue }
+                }
                 let path = folder.appendingPathComponent(name).path
                 guard let modified = regularFileDate(path) else { continue }
                 if let owner {
@@ -823,10 +987,19 @@ struct OriginalIdentity: Codable, Hashable {
     private let inode: ino_t
     #endif
 
+    static func isRegularFile(_ url: URL) -> Bool {
+        #if os(Windows)
+        guard let flags = WindowsFile.attributes(url) else { return false }
+        return flags & DWORD(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE) == 0
+        #else
+        return (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        #endif
+    }
+
     init(_ url: URL) throws {
         #if os(Windows)
         file = try FileIdentity(path: url.path, directory: false)
-        guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+        guard Self.isRegularFile(url) else {
             throw CocoaError(.fileReadNoPermission)
         }
         #else
@@ -836,6 +1009,34 @@ struct OriginalIdentity: Codable, Hashable {
         }
         device = info.st_dev
         inode = info.st_ino
+        #endif
+    }
+
+    /// If the directory became read-only, an existing request may still
+    /// permit an in-place cancellation. Check the open file, never follow a
+    /// link and never mark an inode with other names.
+    func retireRequest(at url: URL) throws {
+        #if os(Windows)
+        let handle = try WindowsFile.open(url.path, access: DWORD(GENERIC_WRITE) | DWORD(FILE_READ_ATTRIBUTES),
+                                          noFollow: true, exclusive: true)
+        defer { CloseHandle(handle) }
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard try FileIdentity(handle, rejectReparsePoint: true) == file,
+              GetFileInformationByHandle(handle, &info), info.nNumberOfLinks == 1 else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        var byte: UInt8 = 0, written: DWORD = 0
+        guard WriteFile(handle, &byte, 1, &written, nil), written == 1, FlushFileBuffers(handle) else {
+            throw WindowsFile.error()
+        }
+        #else
+        let fd = open(url.path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(fd) }
+        var info = stat()
+        var byte: UInt8 = 0
+        guard fstat(fd, &info) == 0, info.st_dev == device, info.st_ino == inode, info.st_nlink == 1,
+              write(fd, &byte, 1) == 1, fsync(fd) == 0 else { throw CocoaError(.fileWriteNoPermission) }
         #endif
     }
 
@@ -861,6 +1062,15 @@ struct OriginalIdentity: Codable, Hashable {
 
 /// Both paths must be siblings. Never fall back to a copy over the live file.
 enum VerifiedStorage {
+    /// Unlike FileManager.removeItem, this can never descend into a directory
+    /// substituted for a file between validation and cleanup.
+    static func removeFile(_ url: URL) throws {
+        #if os(Windows)
+        guard WindowsFile.withPath(url.path, { DeleteFileW($0) }) else { throw WindowsFile.error() }
+        #else
+        guard unlink(url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        #endif
+    }
     static func cardVolume(_ folder: URL) -> URL? {
         #if os(Windows)
         var buffer = [WCHAR](repeating: 0, count: 32_768)
@@ -929,5 +1139,103 @@ enum VerifiedStorage {
         guard try Data(contentsOf: stage) == data else { throw CocoaError(.fileReadCorruptFile) }
         guard allowed() else { throw CocoaError(.fileWriteNoPermission) }
         try publish(stage, to: url, replace: replace)
+    }
+}
+
+/// A check only visits local, directly named files. Check each ancestor
+/// before asking about its children. A missing *parent* is not evidence
+/// that any particular negative went missing.
+enum CheckPath {
+    enum Kind { case file, directory, missing, unavailable }
+
+    static func kind(_ url: URL) -> Kind {
+        #if os(Windows)
+        let path = url.path.replacingOccurrences(of: "\\", with: "/")
+        #else
+        let path = url.path
+        #endif
+        guard url.isFileURL, url.baseURL == nil, (url.host ?? "").isEmpty,
+              !path.hasPrefix("//"), !path.utf8.contains(0), !path.contains("\\"),
+              !path.split(separator: "/").contains(where: { $0 == ".." || $0 == "." }) else { return .unavailable }
+        var parts = path.split(separator: "/").map(String.init)
+        #if os(Windows)
+        guard let drive = parts.first, drive.count == 2, drive.last == ":",
+              let letter = drive.first, letter.isASCII, letter.isLetter else { return .unavailable }
+        let type = (drive + "\\").withCString(encodedAs: UTF16.self) { GetDriveTypeW($0) }
+        guard type == DRIVE_FIXED || type == DRIVE_REMOVABLE || type == DRIVE_RAMDISK else { return .unavailable }
+        var current = parts.removeFirst()
+        #else
+        guard path.hasPrefix("/"), parts.first != "net", parts.first != "Network" else { return .unavailable }
+        var current = ""
+        #if canImport(Darwin)
+        // The system's own spellings for temporary and user cache roots.
+        if parts.first == "tmp" || parts.first == "var" { current = "/private" }
+        #endif
+        #endif
+        for (i, name) in parts.enumerated() {
+            current += "/" + name
+            let last = i == parts.count - 1
+            #if os(Windows)
+            guard !name.contains(":") else { return .unavailable }
+            let (flags, code) = WindowsFile.withPath(current) { (GetFileAttributesW($0), GetLastError()) }
+            guard flags != INVALID_FILE_ATTRIBUTES else {
+                return last && code == ERROR_FILE_NOT_FOUND ? .missing : .unavailable
+            }
+            guard flags & DWORD(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_DEVICE) == 0
+            else { return .unavailable }
+            let directory = flags & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0
+            #else
+            var info = stat()
+            guard lstat(current, &info) == 0 else { return last && errno == ENOENT ? .missing : .unavailable }
+            let directory = info.st_mode & S_IFMT == S_IFDIR
+            guard directory || info.st_mode & S_IFMT == S_IFREG else { return .unavailable }
+            #if canImport(Darwin)
+            var volume = statfs()
+            guard statfs(current, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0,
+                  info.st_flags & UInt32(SF_DATALESS) == 0 else { return .unavailable }
+            if !directory {
+                let file = URL(fileURLWithPath: current, isDirectory: false)
+                guard (try? file.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == false else { return .unavailable }
+            }
+            #endif
+            #endif
+            if last { return directory ? .directory : .file }
+            if !directory { return .unavailable }
+        }
+        return .unavailable
+    }
+
+    /// Check readability even in quick mode. In full mode hash every byte
+    /// through a bounded buffer, including the final short read.
+    static func read(_ url: URL, full: Bool, size: Int64) throws -> String? {
+        var sha = SHA256Digest(), total: Int64 = 0
+        let count = full ? 256 * 1024 : 1
+        #if os(Windows)
+        let file = try WindowsFile.open(url.path, noFollow: true)
+        defer { CloseHandle(file) }
+        _ = try FileIdentity(file, rejectReparsePoint: true)
+        var buffer = [UInt8](repeating: 0, count: count)
+        #else
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw CocoaError(.fileReadNoPermission) }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? file.close() }
+        #endif
+        repeat {
+            try Task.checkCancellation()
+            #if os(Windows)
+            var length: DWORD = 0
+            guard ReadFile(file, &buffer, DWORD(count), &length, nil) else { throw WindowsFile.error() }
+            let chunk = Data(buffer.prefix(Int(length)))
+            #else
+            let chunk = try file.read(upToCount: count) ?? Data()
+            #endif
+            if chunk.isEmpty { break }
+            total += Int64(chunk.count)
+            guard total <= size else { throw CocoaError(.fileReadCorruptFile) }
+            if full { sha.update(chunk) }
+        } while full
+        guard total > 0, !full || total == size else { throw CocoaError(.fileReadCorruptFile) }
+        return full ? sha.hex() : nil
     }
 }

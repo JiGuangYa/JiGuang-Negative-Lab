@@ -615,12 +615,14 @@ struct FilmPreviewView: View {
                     .frame(width: 12, height: 12)
                     .overlay(Circle().stroke(AppTheme.accent, lineWidth: 2))
                     .shadow(color: .black.opacity(0.55), radius: 2)
+                    .modifier(CanvasKeyboardFocus(handle: .mask, point: displayCenter))
                     .position(x: width / 2, y: height / 2)
                 Circle()
                     .fill(.white)
                     .frame(width: 12, height: 12)
                     .overlay(Circle().stroke(AppTheme.accent, lineWidth: 2))
                     .shadow(color: .black.opacity(0.55), radius: 2)
+                    .modifier(CanvasKeyboardFocus(handle: .radius, point: displayRadii))
                     .position(x: width, y: height)
             }
             .frame(width: width, height: height)
@@ -630,7 +632,7 @@ struct FilmPreviewView: View {
         .frame(width: canvas.width, height: canvas.height)
         .contentShape(Rectangle())
         .gesture(radialMaskDragGesture(shape, canvas: canvas))
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(adjustment.name)径向蒙版")
         .accessibilityValue("中心横向 \(Int(shape.center.x * 100))%，纵向 \(Int(shape.center.y * 100))%")
         .help("拖动移动蒙版；右侧滑杆可精确调整中心、大小和羽化")
@@ -900,7 +902,13 @@ struct FilmPreviewView: View {
                         .progressViewStyle(.linear)
                         .frame(width: 90)
                     // jnl-feature: stitch.progress
-                    Text(progress.stitching.map {
+                    Text(progress.exposureBracket.map {
+                        L10n.catalogueTitle("windows.bracket.progress", fallback: "正在合成 %@ 张包围曝光").replacingOccurrences(of: "%@", with: "\($0)")
+                            + "  \(progress.completed)%"
+                    } ?? progress.threeLight.map {
+                        L10n.catalogueTitle("windows.rgb.progress", fallback: "正在合成 %@ 组 RGB 底片").replacingOccurrences(of: "%@", with: "\($0)")
+                            + "  \(progress.completed)%"
+                    } ?? progress.stitching.map {
                         L10n.catalogueTitle("windows.stitch.progress", fallback: "正在拼接 %@ 张").replacingOccurrences(of: "%@", with: "\($0)")
                             + "  \(progress.completed)%"
                     } ?? L10n.catalogueTitle("windows.share.preparing", fallback: "正在准备照片") + "  \(progress.completed) / \(progress.total)")
@@ -1158,6 +1166,8 @@ struct FilmPreviewView: View {
                 // jnl-feature: failures.open
                 // jnl-feature: shell.convert-import
                 Button(notice.title) { store.followExportNotice() }
+                    .accessibilityLabel(Text(verbatim: notice == .undo ? store.historyTitle(undo: true) : notice.title))
+                    .help(notice == .undo ? store.historyTitle(undo: true) : notice.title)
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)
                     .pointerStyle(.link)
@@ -1759,6 +1769,48 @@ private extension CropHandle {
     }
 }
 
+/// Keep the native focus ring on the visible grip, before its position
+/// modifier expands the view to the size of the photo.
+private struct CanvasKeyboardFocus: ViewModifier {
+    @Environment(LibraryStore.self) private var store
+    @FocusState private var focused: Bool
+    let handle: CanvasHandle
+    let point: NormalizedPoint
+    var detail: String = ""
+
+    func body(content: Content) -> some View {
+        content
+            .focusable(interactions: .edit)
+            .focused($focused)
+            .onAppear {
+                if handle == .move || handle == .perspective(0) || handle == .chart(0) { focused = true }
+            }
+            .onChange(of: focused) {
+                if focused { store.focusedCanvasHandle = handle }
+                else if store.focusedCanvasHandle == handle { store.focusedCanvasHandle = nil }
+            }
+            .onDisappear {
+                if store.focusedCanvasHandle == handle { store.focusedCanvasHandle = nil }
+            }
+            .onKeyPress(.return) {
+                guard store.spatialEditingMode == .radialMask else { return .ignored }
+                store.finishSpatialEditing()
+                return .handled
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(handle.title)
+            .accessibilityValue(handle.value(at: point) + (detail.isEmpty ? "" : " · " + detail))
+            .accessibilityHint(L10n.catalogueTitle("canvas.handleKeys", fallback: "用方向键微移，按住 Shift 加大步幅。按 Tab 切换到下一个控制点。"))
+            .accessibilityAdjustableAction { direction in
+                let step = direction == .increment ? 1 : -1
+                switch handle {
+                case .resize(.top), .resize(.bottom): store.nudgeCanvas(handle, dx: 0, dy: step)
+                default: store.nudgeCanvas(handle, dx: step, dy: 0)
+                }
+            }
+    }
+}
+
 /// The 24-patch grid of a ColorChecker over the preview. Each corner handle
 /// sits on a named corner patch; the swatches show the reference colours so
 /// the grid is easy to line up with the photographed chart.
@@ -1830,6 +1882,7 @@ private struct ColorCheckerOverlay: View {
         .frame(width: 24, height: 24)
         .shadow(color: .black.opacity(0.6), radius: 2)
         .contentShape(Circle().inset(by: -10))
+        .modifier(CanvasKeyboardFocus(handle: .chart(index), point: corners[index]))
         .position(point)
         .highPriorityGesture(
             DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space))
@@ -2146,6 +2199,23 @@ private struct CropOverlay: View {
                 ? String(format: "%+.1f°", store.selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0)
                 : store.cropSizeLabel(for: crop))
                 .position(readoutPosition(rect))
+                .accessibilityHidden(true)
+
+            // The outline and eight grips are drawn together by Canvas. Give
+            // them individual focus frames without changing pointer hit tests.
+            Color.clear
+                .frame(width: rect.width, height: rect.height)
+                .modifier(CanvasKeyboardFocus(handle: .move, point: .init(x: crop.rect.x, y: crop.rect.y),
+                                              detail: store.cropSizeLabel(for: crop)))
+                .position(x: rect.midX, y: rect.midY)
+            ForEach(CanvasHandle.grips, id: \.self) { grip in
+                let unit = grip.unitPosition
+                let point = NormalizedPoint(x: crop.rect.x + unit.x * crop.rect.width, y: crop.rect.y + unit.y * crop.rect.height)
+                Color.clear
+                    .frame(width: 22, height: 22)
+                    .modifier(CanvasKeyboardFocus(handle: .resize(grip), point: point))
+                    .position(x: point.x * canvas.width, y: point.y * canvas.height)
+            }
         }
         .frame(width: canvas.width, height: canvas.height)
         .contentShape(Path(stage))
@@ -2156,9 +2226,8 @@ private struct CropOverlay: View {
             hovered = store.cropDragTarget(at: point, rect: rect)
         }
         .pointerStyle(pointer(drag?.start.target ?? hovered))
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("裁剪框")
-        .accessibilityValue(store.cropSizeLabel(for: crop))
         .accessibilityHint("拖动四角或四边调整，拖动框内移动")
     }
 
@@ -2294,6 +2363,8 @@ private struct GradientGuide: View {
                 Circle().fill(i == 0 ? Color.white : i == 1 ? AppTheme.accent : Color.black)
                     .overlay(Circle().stroke(.white, lineWidth: 1))
                     .frame(width: 14, height: 14)
+                    .modifier(CanvasKeyboardFocus(handle: .gradient(i), point: .init(
+                        x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t)))
                     .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("gradient"))
                         .editing($drag, in: store, startingAt: { _ in part }) { value, start in
                             func moved(_ p: NormalizedPoint) -> NormalizedPoint {
@@ -2341,6 +2412,7 @@ private struct PerspectiveGuide: View {
                     .shadow(radius: 2)
                     .padding(6)
                     .contentShape(Rectangle())
+                    .modifier(CanvasKeyboardFocus(handle: .perspective(i), point: corners[i]))
                     .position(points[i])
                     .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("perspective")).onChanged { value in
                         store.perspectiveCorners?[i] = NormalizedPoint(
@@ -2391,8 +2463,14 @@ struct FilmEdgeSourceButton: View {
     let asset: FilmAsset
 
     var body: some View {
-        if asset.isConverted, asset.isSlide != true {
-            Button(L10n.catalogueTitle("filmEdge.usePhoto", fallback: "本卷用这张的片边")) { store.measureFilmEdgeSource(asset.id) }
+        if asset.isConverted, asset.isSlide != true, asset.sourceCrop == nil {
+            Group {
+                Button(L10n.catalogueTitle("filmEdge.usePhoto", fallback: "本卷用这张的片边")) { store.measureFilmEdgeSource(asset.id) }
+                Button(L10n.catalogueTitle("filmEdge.usePhoto120", fallback: "本卷用这张 120 的片边")) {
+                    store.measureFilmEdgeSource(asset.id, format: .unperforated120)
+                }
+            }
+            .disabled(store.filmEdgeBlock != nil || store.isSourceMissing(asset))
         }
     }
 }

@@ -102,7 +102,7 @@ package extension LibraryStore {
     /// Live update while dragging the crop on the preview.
     func setCrop(_ crop: FrameCrop) {
         guard spatialEditingMode == .crop, let selectedAssetID else { return }
-        applyCrop(crop, actionName: "裁剪", coalescing: "crop|\(selectedAssetID)")
+        applyCrop(crop, actionName: .init(.crop), coalescing: "crop|\(selectedAssetID)")
     }
 
     func resetCrop() {
@@ -111,7 +111,7 @@ package extension LibraryStore {
         statusNotice = StudioMessage("studio.clearedCrop", "已清除裁剪")
     }
 
-    private func applyCrop(_ crop: FrameCrop?, actionName: String, coalescing: String? = nil) {
+    private func applyCrop(_ crop: FrameCrop?, actionName: EditAction, coalescing: String? = nil) {
         guard selectedAssetID != nil, selectedAsset?.adjustments.crop != crop else { return }
         guard registerUndo(actionName, coalescing: coalescing, changing: photoInView, framing: true) else { return }
         mutateSelectedAsset { asset in
@@ -273,7 +273,8 @@ package extension LibraryStore {
 
     /// Arrow keys, in steps of a four-hundredth of the picture.
     func nudgeCrop(dx: Int, dy: Int) {
-        setCrop(currentCrop.moved(dx: Double(dx) / 400, dy: Double(dy) / 400))
+        let fallback: CanvasHandle = perspectiveCorners == nil ? .move : .perspective(0)
+        nudgeCanvas(focusedCanvasHandle ?? fallback, dx: dx, dy: dy)
     }
 
     /// Escape: the crop and the angle return to where they were when the tool
@@ -312,6 +313,7 @@ package extension LibraryStore {
 
 package extension LibraryStore {
     func togglePerspective() {
+        focusedCanvasHandle = nil
         if perspectiveCorners != nil { perspectiveCorners = nil; return }
         let r = currentCrop.rect
         let x = r.width * 0.12, y = r.height * 0.12
@@ -333,7 +335,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("windows.crop.unreachable", "无法在校正范围内拉正，请调整四角")
             return false
         }
-        guard registerUndo(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"), changing: photoInView, framing: true) else { return false }
+        guard registerUndo(.init("windows.canvas.perspective", fallback: "四角裁剪"), changing: photoInView, framing: true) else { return false }
         turnStart = nil
         cropBaseline = nil
         mutateSelectedAsset {

@@ -54,7 +54,8 @@ final class DarkroomLibrary {
     let history = StudioUndoHistory()
 
     func settle() async throws {
-        for _ in 0..<2000 {
+        // Only stops a hang (about four minutes). A build machine that runs every suite at once can starve a preview.
+        for _ in 0..<48_000 {
             if store.selectedAssetID != nil, store.previewImage != nil, !store.isRendering { break }
             try await Task.sleep(for: .milliseconds(5))
         }

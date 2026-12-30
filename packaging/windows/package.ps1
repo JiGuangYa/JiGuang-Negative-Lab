@@ -14,6 +14,8 @@ try {
     $bin = swift build -c release --show-bin-path
     Copy-Item "$bin/JiGuangNegativeLabWindows.exe","$bin/jnl.exe","$bin/jnl-core-cli.exe", "$bin/jnl-studio-cli.exe", "docs/windows.md",
               "Support/ThirdPartyNotices.md", "CHANGELOG.md" $stage
+    New-Item -ItemType Directory -Force "$stage/AVIF-Licenses" | Out-Null
+    Copy-Item "Support/AVIF-Licenses/*" "$stage/AVIF-Licenses"
     # Distribute the exact corresponding source with every CDDL binary.
     Copy-Item "Vendor/LibRaw/LibRaw-0.22.3.tar.gz" $stage
     Copy-Item "$out/codecs/LibRaw-0.22.3/LICENSE.CDDL" "$stage/LibRaw-LICENSE.txt"
@@ -86,7 +88,7 @@ try {
     } | Set-Content "$out/associations.iss" -Encoding ascii
     & "$inno/ISCC.exe" /Qp "/I$out" "$PSScriptRoot/JNL.iss"
     $archive = "$assets/$base.zip"
-    Compress-Archive "$stage/*" $archive -Force -CompressionLevel Fastest
+    Compress-Archive "$stage/*" $archive -Force -CompressionLevel Optimal
     foreach ($file in $archive,"$assets/$base-Setup.exe") {
         $hash = (Get-FileHash $file).Hash.ToLowerInvariant()
         "$hash *$([IO.Path]::GetFileName($file))`n" | Set-Content "$file.sha256" -Encoding ascii -NoNewline

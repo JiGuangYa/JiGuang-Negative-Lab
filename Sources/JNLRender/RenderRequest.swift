@@ -115,6 +115,13 @@ public struct RenderRequest: Sendable {
 /// Display RGBA is premultiplied. Export pixels are opaque. Rows start at the top. UInt16 channels are little endian.
 /// The JPEG adapter drops opaque alpha before compression.
 public struct RenderedPixels: Sendable {
+    public init(width: Int, height: Int, colorSpace: ExportColorSpace, bitDepth: ExportBitDepth, data: Data) {
+        self.width = width
+        self.height = height
+        self.colorSpace = colorSpace
+        self.bitDepth = bitDepth
+        self.data = data
+    }
     public let width: Int
     public let height: Int
     public let colorSpace: ExportColorSpace
@@ -157,6 +164,16 @@ public struct RenderResult: Sendable {
 /// Stateless and safe to call simultaneously. Task cancellation is propagated
 /// between row bands. Keep the task handle and cancel it when a slider moves.
 public enum Renderer {}
+
+public extension RenderedPixels {
+    /// Already encoded, top-first rows for a file encoder. No second
+    /// development or transfer curve is applied to the completed strip.
+    init(_ pixels: SequencePixels, colorSpace: ExportColorSpace, rows: Range<Int>) {
+        let stride = pixels.width * (pixels.depth.rawValue / 2)
+        self.init(width: pixels.width, height: rows.count, colorSpace: colorSpace, bitDepth: pixels.depth,
+                  data: pixels.data.subdata(in: (rows.lowerBound * stride)..<(rows.upperBound * stride)))
+    }
+}
 
 /// Keep one per independently displayed preview. A slider update cancels
 /// its predecessor, and a superseded result cannot replace a newer frame.

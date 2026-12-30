@@ -41,6 +41,8 @@
 
 <!-- topic: browse-keys -->
 ## 浏览
+按住 `\` 查看原片，松开就回到显影后的照片，不用等原片载入。想一直看原片，轻按一下 `\`，再按一下返回。
+
 <!-- table: browse-keys -->
 | 操作 | macOS | Windows |
 | --- | --- | --- |
@@ -87,6 +89,8 @@
 
 <!-- topic: tool-keys -->
 ## 裁剪和除尘
+打开[裁剪](app:command/crop)或[色卡校准](app:command/calibrate)后，按 Tab 切换控制点。方向键每次移动画面宽度或高度的 0.25%，按住 Shift 每次移动 2.5%。X 从左边算起，Y 从上边算起。
+
 <!-- table: tool-keys -->
 | 操作 | macOS | Windows |
 | --- | --- | --- |
@@ -133,6 +137,7 @@
 | --- | --- | --- |
 | 导入胶片… | `⌘I` | `Ctrl+I` |
 | 联机翻拍… | `⌘T` | `Ctrl+T` |
+| 合成 RGB 底片… | `⇧⌘G` | `Ctrl+Shift+G` |
 | 导出当前照片… | `⇧⌘E` | `Ctrl+Shift+E` |
 | 按上次设置导出 | `⌥⇧⌘E` | `Ctrl+Alt+Shift+E` |
 | 显示导出队列 | `⇧⌘J` | `Ctrl+Shift+J` |

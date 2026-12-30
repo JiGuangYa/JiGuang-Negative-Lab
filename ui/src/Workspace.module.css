@@ -9,24 +9,32 @@
    https://learn.microsoft.com/windows/apps/design/basics/titlebar-design */
 .title {
   flex: none;
-}
-.bar {
-  height: var(--caption-height);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   padding: 0 var(--gutter);
-  gap: var(--unit);
+  column-gap: var(--unit);
   app-region: drag;
 }
-.bar :is(button, label, input, nav) {
+/* When even the shortest search field cannot fit beside the menus,
+   keep the commands together below the native caption buttons. */
+.title .bar {
+  flex: 1 0 min-content;
+  column-gap: inherit;
+  height: var(--caption-height);
+}
+.title :is(button, label, input, nav) {
   app-region: no-drag;
 }
-.bar img {
+.title img {
   margin-right: 8px;
 }
-.bar nav {
+.title nav {
   flex: none;
+  height: var(--caption-height);
   gap: 0;
 }
-.bar nav button {
+.title nav button {
   padding: 4px 8px;
 }
 .bar i {
@@ -36,8 +44,12 @@
   margin: 0 4px;
   flex: none;
 }
+.bar > :global(.grow) {
+  flex: none;
+  margin-inline: auto;
+}
 .bar .drag {
-  min-width: 52px;
+  min-width: var(--caption-height);
   height: 100%;
 }
 .bar button {
@@ -47,7 +59,9 @@
   position: relative;
   display: flex;
   align-items: center;
-  width: clamp(132px, 17vw, 360px);
+  flex: 1;
+  width: 0;
+  max-width: clamp(132px, 17vw * var(--text-size, 1), 360px);
   min-width: 92px;
 }
 .search > svg {
@@ -90,7 +104,7 @@
   background: var(--raised-hover);
 }
 .bar > button:last-of-type {
-  margin-right: 8px;
+  margin-right: var(--unit);
 }
 .badge {
   position: relative;
@@ -238,13 +252,13 @@
   .convert button:first-child {
     padding-inline: 6px;
   }
-  .bar nav button {
+  .title nav button {
     padding-inline: 6px;
   }
 }
 @media (max-width: 1180px) {
-  .bar {
-    gap: 2px;
+  .title {
+    column-gap: 2px;
     padding-left: 8px;
   }
   .bar .drag {
@@ -253,7 +267,7 @@
   .bar i {
     display: none;
   }
-  .bar nav button {
+  .title nav button {
     padding-inline: 4px;
   }
   .bar .search {
@@ -269,18 +283,18 @@
   .bar .search {
     min-width: 48px;
   }
-  .bar nav button {
+  .title nav button {
     padding-inline: 3px;
   }
-  .bar img {
+  .title img {
     margin-right: 2px;
   }
 }
-.bar button:global(.ghost)[aria-pressed='true'] {
+.title button:global(.ghost)[aria-pressed='true'] {
   color: var(--accent);
   background: var(--hover);
 }
-.bar nav button[aria-pressed='true'] {
+.title nav button[aria-pressed='true'] {
   color: var(--text);
 }
 .search {
@@ -293,12 +307,12 @@
   left: 34px;
   color: var(--dim);
 }
-@container (max-width: 238px) {
+@container (max-width: 17em) {
   .search input::placeholder {
     color: transparent;
   }
 }
-@container (92px <= width <= 238px) {
+@container (92px <= width <= 17em) {
   .search input:placeholder-shown:not(:focus) + span {
     display: block;
   }

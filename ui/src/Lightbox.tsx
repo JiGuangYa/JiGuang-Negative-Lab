@@ -23,7 +23,7 @@ import { t } from './i18n'
 import { B, below, Check, clamp, Colors, Dot, Menu, Pick, Rating, type Position } from './design/Controls'
 import { upload } from './bridge/client'
 import { lightboxIntervals, loupeScales, quality } from './bridge/generated/spec'
-import type { FilmAsset, LightboxMark } from './bridge/generated/studio'
+import type { FilmAsset, LightboxMark, SlideshowVideoSettings } from './bridge/generated/studio'
 import { useSize } from './Library'
 import { paintClipping } from './Clipping'
 import { linkedFit, moveIn, paneOf, toggleIn, zoomIn, type Linked, type View } from './linkedZoom'
@@ -281,6 +281,7 @@ function SinglePhoto() {
   const a = useUI(current),
     box = useUI((s) => s.state.lightbox)!,
     settings = useUI((s) => s.state.lightboxSettings),
+    video = useUI((s) => s.state.videoExport),
     offline = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
     autoAdvance = useUI((s) => s.state.preferences.autoAdvance)
   const [stage, size] = useSize<HTMLDivElement>(),
@@ -290,6 +291,9 @@ function SinglePhoto() {
     [held, hold] = useState(false),
     [menu, open] = useState<{ name: 'label' | 'options'; point: Position }>(),
     [aspects, setAspect] = useState<Record<string, number>>({})
+  const [videoDraft, setVideoDraft] = useState<SlideshowVideoSettings>({
+    secondsPerFrame: 3, transition: 'crossfade', title: '', frameRate: 30, width: 1920, height: 1080,
+  })
   useFullscreen()
   useAwake(box.isPlaying)
 
@@ -331,13 +335,9 @@ function SinglePhoto() {
     }, 2500)
   }
   useLayoutEffect(() => {
-    const old = document.activeElement as HTMLElement | null
     root.current!.focus({ preventScroll: true })
     wake()
-    return () => {
-      clearTimeout(timer.current)
-      old?.focus?.({ preventScroll: true })
-    }
+    return () => clearTimeout(timer.current)
   }, [])
 
   // Space held down is the loupe at the pointer. A focused button keeps it.
@@ -523,6 +523,38 @@ function SinglePhoto() {
                   change={(v) => lightboxSettings({ loupeScale: +v })}
                 />
               </label>
+              <label>
+                {t('windows.video.duration')}
+                <select value={String(videoDraft.secondsPerFrame)} onChange={(e) => setVideoDraft((v) => ({ ...v, secondsPerFrame: +e.target.value }))}>
+                  {[1, 2, 3, 5, 8, 10].map((seconds) => <option key={seconds} value={seconds}>{t('windows.video.seconds', seconds)}</option>)}
+                </select>
+              </label>
+              <label>
+                {t('windows.video.transition')}
+                <select value={videoDraft.transition} onChange={(e) => setVideoDraft((v) => ({ ...v, transition: e.target.value as SlideshowVideoSettings['transition'] }))}>
+                  <option value="cut">{t('windows.video.transitionCut')}</option>
+                  <option value="crossfade">{t('windows.video.transitionCrossfade')}</option>
+                </select>
+              </label>
+              <label>
+                {t('windows.video.title')}
+                <input value={videoDraft.title} maxLength={240} onChange={(e) => setVideoDraft((v) => ({ ...v, title: e.target.value }))} />
+              </label>
+              <button
+                type="button"
+                data-feature="lightbox.video"
+                onClick={() => {
+                  if (video?.phase === 'running') void command({ type: 'videoExport', action: 'cancel' })
+                  else void command({
+                    type: 'videoExport', action: 'start', settings: videoDraft,
+                  })
+                }}
+              >
+                {video?.phase === 'running' ? t('windows.video.cancel') : t('windows.video.export')}
+              </button>
+              {video?.phase === 'running' && <progress aria-label={t('windows.video.running', Math.round(video.progress * 100))} value={video.progress} max={1} />}
+              {video?.phase === 'completed' && <span role="status">{t('windows.video.completed')}</span>}
+              {video?.phase === 'failed' && <span role="alert">{video.error ?? t('windows.video.invalid')}</span>}
             </div>
           )}
         </Menu>

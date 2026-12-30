@@ -115,10 +115,16 @@ package final class StudioBridge {
         store.thumbnailsOnDemand = true
         store.previewDebounce = .milliseconds(65)
         store.showHistogram = platform.defaults.object(forKey: "JNLShowHistogram") as? Bool ?? true
-        store.exportDestinationFolder = store.storage.exportDestination ?? store.exportDestinationFolder
+        if let folder = store.storage.exportDestination { store.exportDestinationFolder = folder }
         encoder.outputFormatting = [.sortedKeys]
         platform.present = { [weak self] in self?.emit(.prompt, $0) }
         platform.report = { [weak self] in self?.emit(.error, Self.failure($0)) }
+        // A shortcut or reconnect can reopen the display within one update.
+        // Queue the closed state before the host destroys the photo window.
+        platform.willCloseSecondDisplay = { [weak self] in
+            guard let self, subscribed, lastState?.secondDisplay.isOpen == true else { return }
+            publish()
+        }
     }
 
     /// The window is in front again after a click on the notification.
@@ -132,6 +138,8 @@ package final class StudioBridge {
 
     package func disconnect() {
         generation &+= 1
+        store.cancelExportSettings()
+        store.cancelExportProof()
         subscribed = false
         lastState = nil
         pendingState?.cancel()
@@ -139,6 +147,8 @@ package final class StudioBridge {
         for (_, _, task) in frames.values { task.cancel() }
         frames.removeAll()
         newest.removeAll()
+        store.interruptImport()
+        store.closeCopyCheck()
         platform.cancelPrompts()
     }
 
@@ -171,9 +181,9 @@ package final class StudioBridge {
     private var openPanels: [Bool] {
         let s = store
         return [s.isShowingExportSetup, s.contactSheet != nil, s.photoPrint != nil, s.recipe != nil, s.printMap != nil, s.frameLog != nil, s.webAlbum != nil,
-                s.lightCheck != nil, s.fixedDust != nil, s.whiteSource != nil, s.retakes != nil, s.scanRigPanel != nil,
+                s.copyCheck != nil, s.lightCheck != nil, s.fixedDust != nil, s.whiteSource != nil, s.retakes != nil, s.scanRigPanel != nil,
                 s.level != nil, s.match != nil, s.tetherDraft != nil, s.releaseNotes != nil, s.renameDraft != nil, s.moveDraft != nil,
-                s.stockDraft != nil, s.rollHistory != nil, s.newPhotosDraft != nil, s.yearbook != nil,
+                s.stockDraft != nil, s.rollHistory != nil, s.newPhotosDraft != nil, s.threeLightDraft != nil, s.exposureBracketDraft != nil, s.yearbook != nil,
                 s.albumDraft != nil, s.consistency != nil, s.lightbox != nil, s.isShowingBatchFailures]
     }
 
@@ -344,8 +354,21 @@ package final class StudioBridge {
                         // Draft input follows its edit on the same transport, ahead
                         // of the coalesced state. Bind it to that live revision.
                         guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
-                        if p.contactSheet != nil || p.photoPrint != nil || p.recipe != nil || p.printMap == true {
-                            let page = if p.printMap == true {
+                        if p.purpose == "exportProof" || p.proofToken != nil {
+                            guard p.purpose == "exportProof", let token = p.proofToken,
+                                  store.exportProof?.token == token, store.exportProof?.info?.assetID == asset.id,
+                                  store.exportProofBlock == nil, renderRevision(for: asset) == p.renderRevision,
+                                  frames[p.purpose]?.0 == uuid,
+                                  let raster = store.exportProofImage?.storage as? RenderedPixels else {
+                                throw StudioError.invalid
+                            }
+                            try sendPixels(p, raster)
+                            return try reply(nil as Bool?)
+                        }
+                        if p.contactSheet != nil || p.photoPrint != nil || p.recipe != nil || p.printMap == true || p.sequenceToken != nil {
+                            let page = if let token = p.sequenceToken {
+                                try await store.sequencePreview(token: token, revision: p.renderRevision, maxDimension: p.maxDimension)
+                            } else if p.printMap == true {
                                 try await store.printMapImage(maxDimension: p.maxDimension)
                             } else if let picture = p.recipe {
                                 try await store.recipeImage(picture, maxDimension: p.maxDimension)

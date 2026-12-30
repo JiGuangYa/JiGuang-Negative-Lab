@@ -114,15 +114,16 @@ if [[ "$writable" != 1 ]]; then
 fi
 
 rm -f "$output_path"
+# Use LZMA for the read-only download. The layout tool still needs a writable image.
 if [[ "$writable" == 1 ]]; then
   mv "$writable_image" "$output_path"
 elif [[ "$use_diskutil" == 1 ]]; then
-  if ! create_output="$(diskutil image create from --format UDZO "$writable_image" "$output_path" 2>&1)"; then
+  if ! create_output="$(diskutil image create from --format ULMO "$writable_image" "$output_path" 2>&1)"; then
     echo "$create_output" >&2
     fail "diskutil could not compress the disk image"
   fi
 else
-  hdiutil convert -quiet "$writable_image" -format UDZO -o "$output_path"
+  hdiutil convert -quiet "$writable_image" -format ULMO -o "$output_path"
 fi
 
 # Check what a downloader will see: the same build, a valid signature, and every part of the layout.

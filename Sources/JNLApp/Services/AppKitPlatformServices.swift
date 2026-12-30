@@ -1,4 +1,5 @@
 import JNLStudio
+import JNLCore
 import AppKit
 import UniformTypeIdentifiers
 
@@ -22,6 +23,7 @@ final class AppKitPlatformServices: StudioPlatformServices {
     }
 
     let storage = LibraryStorageLocations()
+    let videoEncoder: (any StudioVideoEncoder)? = AVFoundationVideoEncoder()
     var defaults: UserDefaults { AppDefaults.store }
     var defaultExportFolder: URL? {
         FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)
@@ -45,9 +47,39 @@ final class AppKitPlatformServices: StudioPlatformServices {
         let field = request.initialText.map { NSTextField(string: $0.text) }
         field?.frame = NSRect(x: 0, y: 0, width: request.kind == .renameRoll || request.kind == .renameKeyword ? 280 : 300, height: 24)
         alert.accessoryView = field
+        if let candidates = request.candidates, !candidates.isEmpty {
+            // jnl-feature: shell.import-review
+            let label = safetyText("import.matches", "所选文件及对应的图库原片")
+            let list = NSTextView.scrollableTextView()
+            list.frame = NSRect(x: 0, y: 0, width: 420, height: min(210, 56 * CGFloat(candidates.count) + 32))
+            list.hasHorizontalScroller = false
+            if let text = list.documentView as? NSTextView {
+                text.isEditable = false
+                text.isSelectable = true
+                text.isRichText = false
+                text.textContainerInset = NSSize(width: 6, height: 6)
+                text.string = candidates.joined(separator: "\n\n")
+                text.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+                text.setAccessibilityLabel(label)
+            }
+            alert.informativeText += (alert.informativeText.isEmpty ? "" : "\n") + label
+            alert.accessoryView = list
+        }
         // jnl-feature: shell.duplicates
-        if request.kind == .duplicateImport || request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
+        if request.kind == .duplicateImport {
             // jnl-feature: shell.duplicates-trash
+            if let alternative = request.alternative { alert.addButton(withTitle: alternative.text) }
+            alert.addButton(withTitle: request.cancel.text)
+            alert.addButton(withTitle: request.accept.text)
+            alert.addButton(withTitle: L10n.catalogueTitle("command.cancelImport", fallback: "取消导入")).keyEquivalent = "\u{1b}"
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: return request.alternative == nil ? nil : StudioPrompt.alternativeAnswer
+            case .alertSecondButtonReturn: return request.alternative == nil ? "" : nil
+            case .alertThirdButtonReturn where request.alternative != nil: return ""
+            default: return StudioPrompt.cancelImportAnswer
+            }
+        }
+        if request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
             if let alternative = request.alternative { alert.addButton(withTitle: alternative.text) }
             let cancel = alert.addButton(withTitle: request.cancel.text)
             alert.addButton(withTitle: request.accept.text)
@@ -146,8 +178,8 @@ final class AppKitPlatformServices: StudioPlatformServices {
             let panel = NSOpenPanel()
             panel.title = L10n.catalogueTitle("record.openTitle", fallback: "导入拍摄记录")
             panel.prompt = L10n.catalogueTitle("record.openAction", fallback: "导入")
-            panel.message = L10n.catalogueTitle("record.openMessage", fallback: "选择手机记录应用或表格软件导出的 CSV 文件，第一行需要写列名。")
-            panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
+            panel.message = L10n.catalogueTitle("record.openMessage", fallback: "选择带列名的 CSV、TSV、TXT 表格，或本地 GPX 轨迹。")
+            panel.allowedContentTypes = FrameLog.importExtensions.compactMap { UTType(filenameExtension: $0) } + [.plainText]
             panel.canChooseDirectories = false
             panel.canChooseFiles = true
             panel.allowsMultipleSelection = false
@@ -174,6 +206,17 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canChooseDirectories = false
             panel.canChooseFiles = true
             panel.allowsMultipleSelection = true
+            return panel.runModal() == .OK ? panel.urls : []
+        case .softProofProfile:
+            let panel = NSOpenPanel()
+            panel.title = L10n.catalogueTitle("softProof.choose", fallback: "选择打印机或相纸 ICC 配置")
+            panel.prompt = L10n.catalogueTitle("softProof.chooseAction", fallback: "选择")
+            panel.message = L10n.catalogueTitle("softProof.chooseHint", fallback: "软打样只影响预览，不会改变导出文件。")
+            panel.allowedContentTypes = [UTType(filenameExtension: "icc") ?? .data,
+                                         UTType(filenameExtension: "icm") ?? .data]
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            panel.allowsMultipleSelection = false
             return panel.runModal() == .OK ? panel.urls : []
         case .importPresets, .importTemplates:
             let panel = NSOpenPanel()
@@ -385,8 +428,11 @@ extension NSScreen {
 
 extension UndoManager: StudioUndoManaging {
     package var continuesGroup: Bool { groupingLevel > 0 }
+    package var undoTitle: String? { canUndo ? undoActionName : nil }
+    package var redoTitle: String? { canRedo ? redoActionName : nil }
 
-    package func record(_ store: LibraryStore, action: @escaping @MainActor (LibraryStore) -> Void) {
+    package func record(_ store: LibraryStore, named name: EditAction, action: @escaping @MainActor (LibraryStore) -> Void) {
         registerUndo(withTarget: store) { target in MainActor.assumeIsolated { action(target) } }
+        setActionName(name.message.text)
     }
 }

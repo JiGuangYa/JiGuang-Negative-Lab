@@ -20,19 +20,20 @@ import {
 } from '@fluentui/react-icons'
 import { ScrollViewer } from './design/ScrollViewer'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
+import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, composing, type Position } from './design/Controls'
 import { locale, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
-import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
+import { client, sheet, command, fail, useUI, get, ui, confirmAction, current, textScale } from './store'
 import { quit } from './Menus'
 import { rank } from './palette'
-import { standard, groups, recipe, printSize, sizes, ranges, exportPictures, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
+import { standard, groups, recipe, printSize, sizes, ranges, exportPictures, formats, spaces, depths, avifDepths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
-import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, speedEditKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, speedEditKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { GuideLink } from './Guide'
 import { FrameSettings } from './ExportFrame'
+import { ExportProof } from './ExportProof'
 import { PrintSize, printTitle } from './PrintSize'
 import { ContactSheet } from './ContactSheet'
 import { PhotoPrint } from './PhotoPrint'
@@ -41,6 +42,7 @@ import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
 import { FixedDust } from './FixedDust'
 import { WhiteSource } from './WhiteSource'
+import { CopyCheckPanel } from './CopyCheck'
 import { LightCheckPanel } from './LightCheck'
 import { Retakes } from './Retakes'
 import { ScanRigs } from './ScanRigs'
@@ -50,10 +52,13 @@ import { FrameLog } from './FrameLog'
 import { Album } from './Albums'
 import { FilmStock } from './FilmStock'
 import { NewPhotos } from './NewPhotos'
+import { ThreeLight } from './ThreeLight'
+import { ExposureBracket } from './ExposureBracket'
+import { LibraryCheckSettings } from './LibraryCheckSettings'
 import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
-import { filename, appendToken, canExportMaster, outputRecipe } from './bridge/helpers'
+import { filename, appendToken, canExportMaster, includesDNG, negativeMaster, outputRecipe } from './bridge/helpers'
 import type { ExportPreflight, ExportRecipe, InterfaceLanguage, PaletteGroup, PalettePlace, PaletteResults, Preferences, SameNamePolicy } from './bridge/generated/studio'
 import { Failures } from './Failures'
 import s from './Sheets.module.css'
@@ -67,9 +72,9 @@ function Done() {
 function summarize(draft: ExportRecipe) {
   const d = outputRecipe(draft)
   return [
-    d.format.toUpperCase(),
+    d.linearDNG ? t('export.linearDNG') : d.format.toUpperCase(),
     t('bitDepth', d.bitDepth),
-    d.picture === 'flatMaster' ? t('export.flatMaster') : t(d.colorSpace),
+    d.linearDNG ? t('export.dngProfile') : d.picture === 'flatMaster' ? t('export.flatMaster') : t(d.colorSpace),
     ...(d.grayscale ? [t('export.grayAuto')] : []),
     d.printSize ? printTitle(d.printSize) : d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
     ...(d.sharpening ? [t('sharpen.summary', t('sharpen.' + d.sharpening.target))] : []),
@@ -81,12 +86,25 @@ function Plans({ recipe, apply }: { recipe: ExportRecipe; apply: (recipe: Export
   const { plans, selected, usesSubfolders } = useUI((s) => s.state.exportPlans)
   const [menu, openMenu] = useState<{ id: string; point: Position }>()
   const plan = plans.find((p) => p.id === menu?.id)
+  const list = useRef<HTMLElement>(null)
+  const deleting = useRef<{ id: string; index: number }>(undefined)
+  useLayoutEffect(() => {
+    const target = deleting.current
+    if (!target || plans.some((p) => p.id === target.id)) return
+    deleting.current = undefined
+    // A confirmation may have restored focus to a row that just disappeared.
+    if (document.activeElement !== document.body) return
+    const buttons = list.current!.querySelectorAll<HTMLButtonElement>('[data-feature="export.plan.menu"]')
+    const next = buttons[Math.min(target.index, buttons.length - 1)]
+    ;(next ?? list.current!.querySelector<HTMLButtonElement>('[data-feature="export.plan.save"]'))?.focus()
+  }, [plans])
   const act = (action: 'update' | 'rename' | 'delete') => {
+    if (action === 'delete') deleting.current = { id: plan!.id, index: plans.indexOf(plan!) }
     void command({ type: 'exportPlan', action, id: plan!.id, recipe: action === 'update' ? recipe : undefined })
     openMenu(undefined)
   }
   return (
-    <section className={s.plans} data-feature="export.plans" aria-label={t('export.plans')}>
+    <section ref={list} className={s.plans} data-feature="export.plans" aria-label={t('export.plans')}>
       <strong>{t('export.plans')}</strong>
       {plans.map((p) => (
         <div key={p.id} className="row">
@@ -193,10 +211,13 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   const state = useUI((s) => s.state),
     ids = state.exportDraftIDs ?? []
   const [draft, change] = useState(state.exportRecipe),
+    [submitting, setSubmitting] = useState(false),
+    settingsPick = useRef(false),
     d = outputRecipe(draft),
-    flat = d.picture === 'flatMaster',
-    reason = flat ? t('export.flatHint') : undefined,
-    [folder, setFolder] = useState(state.exportDestinationFolder)
+    flat = negativeMaster(d),
+    skipKey = includesDNG(draft, state.exportPlans) ? 'studio.skippedNegatives' : 'studio.skippedMasters',
+    reason = d.linearDNG ? t('export.linear-dng') : flat ? t('export.flatHint') : undefined,
+    folder = settings ? state.exportSettingsFolder ?? state.exportDestinationFolder : state.exportDestinationFolder
   const first = flat && !settings ? ids.findIndex((id) => canExportMaster(get().assets.get(id))) : 0,
     a = first < 0 ? undefined : get().assets.get(ids[first]) ?? current(get()),
     r = a && get().rollFor.get(a.id),
@@ -208,31 +229,58 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   const policy = state.exportSameName,
     check = settings ? undefined : state.exportPreflight,
     nothing = check && !check.files
-      ? check.skipped ? t('sameName.nothing') : check.skippedMasters ? t('studio.skippedMasters', check.skippedMasters) : undefined
+      ? check.skipped ? t('sameName.nothing') : check.skippedMasters ? t(skipKey, check.skippedMasters) : undefined
       : undefined
   const checkExport = (sameName?: SameNamePolicy) => void command({ type: 'checkExport', recipe: draft, folder, sameName })
   const open = !settings && ids.length > 0,
     photos = ids.join()
   useEffect(() => {
     if (open) checkExport()
-  }, [open, draft, folder, photos, state.exportPlans])
-  function save() {
-    if (nothing) return
-    void command({ type: 'export', recipe: draft, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
-    ui({ sheet: undefined })
+  }, [open, draft, folder, photos, JSON.stringify(state.exportPlans)])
+  // Leaving the tab and closing Settings both unmount this recipe.
+  useEffect(() => () => {
+    if (settingsPick.current) void command({ type: 'cancelExport', settings: true })
+  }, [])
+  async function chooseFolder() {
+    if (submitting) return
+    setSubmitting(true)
+    if (settings) settingsPick.current = true
+    await command({ type: 'checkExport', recipe: draft, folder, chooseFolder: true })
+    setSubmitting(false)
+  }
+  async function save() {
+    if (nothing || submitting) return
+    setSubmitting(true)
+    if (settings) {
+      try {
+        await client.invoke('studio.command', { type: 'export', recipe: draft, folder, ids: [] })
+        settingsPick.current = false
+        if (get().sheet === 'settings') ui({ sheet: undefined })
+      } catch (error) {
+        fail(error as Error)
+      }
+    } else {
+      await command({ type: 'export', recipe: draft, folder, ids, sameName: policy })
+    }
+    setSubmitting(false)
   }
   const form = (
     <>
       {!settings && state.exportSetupReason && <p role="status" className="warn">{studioText(state.exportSetupReason)}</p>}
       {!settings && <Skipped />}
       {!settings && <Plans recipe={draft} apply={change} />}
-      <Pick
-        data-feature="export.flat-master"
-        value={draft.picture ?? 'finished'}
-        options={exportPictures}
-        format={(picture) => t('export.' + picture)}
-        change={(picture) => update({ picture: picture === 'finished' ? undefined : picture })}
-      />
+      <div data-feature="export.linear-dng">
+        <Pick
+          data-feature="export.flat-master"
+          value={draft.linearDNG ? 'linearDNG' : draft.picture ?? 'finished'}
+          options={exportPictures}
+          format={(picture) => t('export.' + picture)}
+          change={(picture) => update({
+            picture: picture === 'flatMaster' ? picture : undefined,
+            linearDNG: picture === 'linearDNG' || undefined,
+          })}
+        />
+      </div>
       {reason && <small role="status" className="caption dim">{reason}</small>}
       <div className="wrap">
         <B
@@ -263,22 +311,27 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         />
       </div>
       <div className={s.form}>
+      <div data-feature="export.avif">
         <Pick
           data-feature="export.format"
           disabled={flat}
           title={reason}
-          value={d.format}
-          options={formats}
-          change={(format) => update({ format, bitDepth: format === 'jpeg' ? 8 : d.bitDepth })}
+          value={d.linearDNG ? 'dng' : d.format}
+          options={d.linearDNG ? ['dng'] : formats}
+          format={d.linearDNG ? () => 'DNG' : (v) => v === 'avif' ? t('windows.avif') : v.toUpperCase()}
+          change={(format) => { if (format !== 'dng') update({ format, bitDepth: format === 'jpeg' ? 8 : d.bitDepth, avifBitDepth: format === 'avif' ? (d.avifBitDepth ?? 8) : undefined }) }}
         />
+      </div>
         <Pick
           data-feature="export.depth"
-          value={String(d.bitDepth)}
+          value={d.format === 'avif' ? String(d.avifBitDepth ?? 8) : String(d.bitDepth)}
           disabled={flat || d.format === 'jpeg'}
           title={reason}
-          options={depths.map(String)}
+          options={(d.format === 'avif' ? avifDepths : depths).map(String)}
           format={(v) => t('bitDepth', v)}
-          change={(v) => update({ bitDepth: v === '8' ? 8 : 16 })}
+          change={(v) => d.format === 'avif'
+            ? update({ avifBitDepth: v === '10' ? 10 : undefined })
+            : update({ bitDepth: v === '8' ? 8 : 16 })}
         />
         <Pick
           data-feature="export.colorspace"
@@ -286,7 +339,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
           title={reason}
           value={d.colorSpace}
           options={spaces}
-          format={flat ? () => t('export.flatProfile') : undefined}
+          format={flat ? () => t(d.linearDNG ? 'export.dngProfile' : 'export.flatProfile') : undefined}
           change={(colorSpace) => update({ colorSpace })}
         />
         <Pick
@@ -321,16 +374,20 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       {d.printSize && (
         <PrintSize size={d.printSize} change={(printSize) => update({ printSize })} check={check?.print} photos={ids.length} />
       )}
-      {draft.format === 'jpeg' && (
+      {(draft.format === 'jpeg' || draft.format === 'avif') && (
         <fieldset disabled={flat} title={reason} style={{ display: 'contents' }}>
           <Slider
             data-feature="export.quality"
+            label={draft.format === 'avif' ? t('export.avifQuality') : undefined}
             value={draft.jpegQuality}
             reset={recipe.jpegQuality}
             range={ranges.quality}
             change={(jpegQuality) => { if (!flat) update({ jpegQuality }) }}
           />
         </fieldset>
+      )}
+      {open && a && d.format === 'jpeg' && (
+        <ExportProof key={[photos, state.selectedAssetID, state.selectedAssetIDs.join()].join('/')} recipe={draft} asset={a} />
       )}
       <Check
         data-feature="export.grayscale"
@@ -407,7 +464,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         <span className="grow cut" data-tip={displayPath(folder)}>
           {displayPath(folder)}
         </span>
-        <B data-feature="export.folder" label={t('browse')} onClick={() => pick('folder', setFolder)} />
+        <B data-feature="export.folder" label={t('browse')} disabled={submitting} onClick={chooseFolder} />
       </div>
       {!settings && (
         <>
@@ -441,7 +498,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
           </>
         )}
       </p>
-      {!!check?.skippedMasters && <small role="status">{t('studio.skippedMasters', check.skippedMasters)}</small>}
+      {!!check?.skippedMasters && <small role="status">{t(skipKey, check.skippedMasters)}</small>}
       {check?.grayFiles !== undefined && (
         <small role="status">{t('export.grayCount', check.grayFiles, check.files - check.grayFiles)}</small>
       )}
@@ -460,7 +517,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
     return (
       <>
         {form}
-        <B primary label={t('save')} onClick={save} />
+        <B primary label={t('save')} disabled={submitting} onClick={save} />
       </>
     )
   return (
@@ -473,7 +530,24 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       onEnter={save}
       footer={
         <>
-          <B data-feature="export.enqueue" primary disabled={!ids.length || !!nothing} title={nothing} onClick={save} />
+          {state.firstRollReviewCount !== undefined && (
+            <div className={s.review} id="first-roll-review" role="status" aria-atomic="true" data-roll-review="">
+              <strong>
+                {t('firstRoll.scope', ids.length, state.firstRollReviewCount)}
+                {check && ' · ' + t('export.fileCount', check.files)}
+              </strong>
+              <span>
+                {summary}{(d.format === 'jpeg' || d.format === 'avif') && ' · ' + Math.round(d.jpegQuality * 100) + '%'}
+                {outputs > 1 && ' · ' + t('firstRoll.additional', outputs - 1)}
+              </span>
+              {/* Elide the start of a long path, keeping the destination visible. */}
+              <span className="cut" dir="rtl" data-tip={displayPath(folder)}>
+                <bdi dir="ltr">{displayPath(folder)}</bdi>
+              </span>
+            </div>
+          )}
+          <B data-feature="export.enqueue" primary disabled={!ids.length || !!nothing || submitting} title={nothing} onClick={save}
+            aria-describedby={state.firstRollReviewCount ? 'first-roll-review' : undefined} />
           <Cancel />
         </>
       }
@@ -484,6 +558,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
 }
 function Queue() {
   const jobs = useUI((s) => s.state.exportJobs),
+    offline = new Set(useUI((s) => s.state.missingOriginals)),
+    sequenceProgress = useUI((s) => s.state.sequenceExportProgress),
     paused = useUI((s) => s.state.queuePaused),
     problem = useUI((s) => s.state.queueProblem),
     failures = jobs.filter((j) => j.status === 'failed' && !j.retryBlocked).length,
@@ -509,7 +585,8 @@ function Queue() {
             </B>
           )}
           {paused && !locked && (
-            <B data-feature="queue.resume" onClick={() => command({ type: 'queue', action: 'resume' })} />
+            <B data-feature="queue.resume" label={t(pending ? 'queue.resume' : 'queue.retrySave')}
+              onClick={() => command({ type: 'queue', action: 'resume' })} />
           )}
           <B
             data-feature="queue.all"
@@ -523,7 +600,7 @@ function Queue() {
       {locked && <p data-feature="queue.snapshot">{t('queue.snapshot')}</p>}
       {paused && (
         <p className="wrap warn" data-feature="queue.paused">
-          {problem ? studioText(problem) : t('queue.paused')}
+          {problem ? studioText(problem) : t(pending ? 'queue.paused' : 'studio.queueSavePending')}
           {problem && !locked && (
             <B data-feature="queue.move-waiting" onClick={() => command({ type: 'queue', action: 'moveWaiting' })} />
           )}
@@ -534,7 +611,7 @@ function Queue() {
       ) : (
         <>
           <div className="row" data-feature="queue.progress">
-            <progress aria-label={t('queue.progress')} max={jobs.length} value={jobs.length - pending} />
+            <progress aria-label={t('queue.progress')} max={jobs.length} value={jobs.length - pending + (sequenceProgress ?? 0)} />
             <Badge>
               {jobs.length - pending}/{jobs.length}
             </Badge>
@@ -560,12 +637,13 @@ function Queue() {
                   {displayPath(j.destinationURL)}
                 </small>
                 <small>
-                  {j.recipe.format.toUpperCase()} · {t(j.recipe.picture === 'flatMaster' ? 'export.flatMaster' : j.recipe.grayscale ? 'export.gray' : j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
+                  {j.recipe.linearDNG ? t('export.linearDNG') : j.recipe.format.toUpperCase()} · {t(j.recipe.linearDNG ? 'export.dngProfile' : j.recipe.picture === 'flatMaster' ? 'export.flatMaster' : j.recipe.grayscale ? 'export.gray' : j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
                 </small>
-                {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
+                {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} value={sequenceProgress} />}
                 {j.failureMessage && (
                   <small data-feature="queue.failed" className="danger">
-                    {j.failureMessage}
+                    {j.status === 'failed' && !j.retryBlocked && offline.has(j.asset.id)
+                      ? t('studio.originalOffline', j.asset.filename) : j.failureMessage}
                   </small>
                 )}
               </div>
@@ -687,7 +765,7 @@ function Help({ edit = false }: { edit?: boolean }) {
           <>
             <button data-slot={slot} onClick={() => listen(slot)} onBlur={() => listen('')}
               onKeyDown={(e) => {
-                if (record !== slot || ['Alt', 'Control', 'Shift', 'Meta'].includes(e.key)) return
+                if (composing(e.nativeEvent) || record !== slot || ['Alt', 'Control', 'Shift', 'Meta'].includes(e.key)) return
                 e.stopPropagation()
                 e.preventDefault()
                 listen('')
@@ -836,7 +914,7 @@ function ArchiveSettings() {
       {a.sameVolume && <small className="warn">{t('archive.same')}</small>}
       {a.overdue && <small role="status" className="warn">{t('archive.overdue')}</small>}
       {a.busy || a.pending ? (
-        <div className="row">
+        <div className="wrap">
           {a.busy && <progress aria-label={t('archive.busy')} />}
           <span role="status" className="grow">{t(a.busy ? 'archive.busy' : 'archive.pending')}</span>
           <B label={t(a.pending ? 'archive.discard' : 'archive.cancel')} onClick={() => execute('archive.cancel')} />
@@ -931,6 +1009,42 @@ function Settings() {
             options={['standard', 'high', 'maximum'] as const}
             change={(previewQuality) => set({ previewQuality })}
           />
+          {/* jnl-feature: softproof.preview */}
+          {(() => {
+            const proof = p.softProof,
+              intent = proof?.intent ?? 1
+            return (
+              <section data-feature="softproof.preview" aria-label={t('softProof.title')} className="stack">
+                <strong>{t('softProof.title')}</strong>
+                <div className="row" style={{ flexWrap: 'wrap' }}>
+                  <Check
+                    label={t('softProof.enable')}
+                    value={proof?.enabled === true}
+                    disabled={!proof?.available}
+                    title={!proof?.available ? t('softProof.profile.missing') : undefined}
+                    change={(enabled) => void command({ type: 'preferences', values: { softProof: { enabled, intent, gamutWarning: proof?.gamutWarning ?? false } } })}
+                  />
+                  <B  label={t('softProof.choose')} onClick={() => void command({ type: 'preferences', values: { pickSoftProof: true } })} />
+                </div>
+                <small>{proof?.profileName ?? t('softProof.profile.none')}</small>
+                <Pick
+                  label={t('softProof.intent')}
+                  value={String(intent)}
+                  options={['0', '1', '2', '3']}
+                  format={(value) => t('softProof.intent.' + ({ '0': 'perceptual', '1': 'relative', '2': 'saturation', '3': 'absolute' }[value] ?? 'relative'))}
+                  change={(value) => void command({ type: 'preferences', values: { softProof: { enabled: proof?.enabled ?? false, intent: Number(value) as 0 | 1 | 2 | 3, gamutWarning: proof?.gamutWarning ?? false } } })}
+                />
+                <Check
+                  label={t('softProof.gamutWarning')}
+                  value={proof?.gamutWarning === true}
+                  disabled={!proof?.available}
+                  change={(gamutWarning) => void command({ type: 'preferences', values: { softProof: { enabled: proof?.enabled ?? false, intent, gamutWarning } } })}
+                />
+                <small>{t('softProof.gamutHint')}</small>
+                {proof?.error && <small role="status" className="warn">{t(proof.error)}</small>}
+              </section>
+            )
+          })()}
           <Check
             data-feature="settings.strip"
             value={p.showsFilmstrip}
@@ -987,6 +1101,7 @@ function Settings() {
             {t('history.keep')}
           </p>
           <ArchiveSettings />
+          <LibraryCheckSettings />
         </div>
       ) : tab === 'settings.export' ? (
         <div className="stack" data-feature="settings.export">
@@ -1185,7 +1300,7 @@ function Palette() {
             waits.current = false
           }}
           onKeyDown={(e) => {
-            if (rows.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+            if (!composing(e.nativeEvent) && rows.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
               e.preventDefault()
               select(Math.min(rows.length - 1, Math.max(0, index + (e.key === 'ArrowDown' ? 1 : -1))))
             }
@@ -1304,6 +1419,8 @@ export function Sheets() {
       return <WebAlbum />
     case 'level':
       return <Level />
+    case 'copyCheck':
+      return <CopyCheckPanel />
     case 'lightCheck':
       return <LightCheckPanel />
     case 'whiteSource':
@@ -1326,6 +1443,10 @@ export function Sheets() {
       return <FilmStock />
     case 'rollHistory':
       return <RollHistorySheet />
+    case 'threeLight':
+      return <ThreeLight />
+    case 'exposureBracket':
+      return <ExposureBracket />
     case 'newPhotos':
       return <NewPhotos />
     case 'movePhotos':
@@ -1376,7 +1497,7 @@ export function Prompt() {
   const prompt = useUI((s) => s.prompt),
     error = useUI((s) => s.error),
     [text, set] = useState(prompt?.name ?? '')
-  const leads = !!prompt?.alternativeLabel
+  const leads = !!prompt?.alternativeLabel || !!prompt?.duplicates
   useEffect(() => {
     // The dialog begins at its close button. Of three ways, Enter takes the
     // one that is marked.
@@ -1388,6 +1509,10 @@ export function Prompt() {
   const dismiss = () => {
     ui({ prompt: undefined, error: undefined })
     prompt.cancel?.()
+  }
+  const cancelImport = () => {
+    ui({ prompt: undefined, error: undefined })
+    void command({ type: 'cancelImport' })
   }
   const submit = () => {
     if (prompt.name !== undefined && !text.trim()) return
@@ -1401,14 +1526,15 @@ export function Prompt() {
   return (
     <Sheet
       title={prompt.title}
-      close={dismiss}
-      width={prompt.card ? 540 : 440}
+      close={prompt.duplicates ? cancelImport : dismiss}
+      width={prompt.candidates?.length ? (alternative ? 670 : 560) : prompt.card ? 540 : 440}
       onEnter={prompt.duplicates ? alternative ?? dismiss : submit}
       footer={prompt.duplicates ? (
         <>
           {alternative && <B primary data-feature="shell.duplicates-trash" label={prompt.alternativeLabel} onClick={alternative} />}
           <B primary={!alternative} data-feature="shell.duplicates" label={prompt.cancelLabel} onClick={dismiss} />
           <B label={prompt.confirmLabel} onClick={submit} />
+          <B data-feature="shell.cancel-import" label={t('shell.cancel-import')} onClick={cancelImport} />
         </>
       ) : (
         <>
@@ -1432,6 +1558,14 @@ export function Prompt() {
       {prompt.card
         ? <p data-feature="shell.card-import" style={{ overflowWrap: 'anywhere' }}>{prompt.message}</p>
         : prompt.message && <p>{prompt.message}</p>}
+      {!!prompt.candidates?.length && (
+        <section data-feature="shell.import-review">
+          <p>{t('import.matches')}</p>
+          <ul aria-label={t('import.matches')} className={s.candidates} tabIndex={0}>
+            {prompt.candidates.map((path, index) => <li key={index}>{path}</li>)}
+          </ul>
+        </section>
+      )}
       {prompt.name !== undefined && (
         <input
           autoFocus

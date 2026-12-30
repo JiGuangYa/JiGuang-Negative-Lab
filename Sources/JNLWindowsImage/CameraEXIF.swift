@@ -89,7 +89,7 @@ final class CameraEXIF {
                 capture[UInt16(tag)] = .fraction(n)
             }
         }
-        source.path.withCString(encodedAs: UTF16.self) { path in
+        WindowsFile.withCodecPath(source) { path in
             jnl_camera_tags(path, Unmanaged.passUnretained(self).toOpaque()) { opaque, exif, tag, type, count, data, size in
                 guard let opaque, let data else { return }
                 let table = Unmanaged<CameraEXIF>.fromOpaque(opaque).takeUnretainedValue()

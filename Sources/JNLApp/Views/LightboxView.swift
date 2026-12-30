@@ -118,10 +118,22 @@ struct LightboxPresenter: ViewModifier {
 
 // MARK: - Content
 
+private struct LightboxControlsKey: FocusedValueKey {
+    typealias Value = Bool
+}
+
+private extension FocusedValues {
+    var inLightboxControls: Bool? {
+        get { self[LightboxControlsKey.self] }
+        set { self[LightboxControlsKey.self] = newValue }
+    }
+}
+
 /// The photo on a black or grey backdrop. Controls appear with the pointer
 /// and leave it alone afterwards.
 struct LightboxView: View {
     @Environment(LibraryStore.self) private var store
+    @FocusedValue(\.inLightboxControls) private var controlsFocused
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AutoAdvance.defaultsKey) private var autoAdvance = false
     @State private var window: NSWindow?
@@ -133,6 +145,9 @@ struct LightboxView: View {
     @State private var activity = 0
     @State private var original: (render: ComparisonRender, image: StudioImage)?
     @State private var shownMark: LightboxMark?
+    @State private var videoDuration = 3.0
+    @State private var videoTransition: SlideshowVideoTransition = .crossfade
+    @State private var videoTitle = ""
 
     private var settings: LightboxSettings { store.lightboxSettings }
     private var showsOriginal: Bool { store.lightbox?.showsOriginal == true }
@@ -196,7 +211,8 @@ struct LightboxView: View {
         .environment(\.colorScheme, .dark)
         .background(WindowReader(window: $window))
         .modifier(LibraryKeyboardShortcuts(window: window))
-        .modifier(SpaceHold(window: window, isHeld: $holdsSpace))
+        .modifier(SpaceHold(window: window, isHeld: $holdsSpace, controlsFocused: controlsFocused == true, wake: wake))
+        .onChange(of: controlsFocused) { wake() }
         .workspaceAlert(store, in: .lightbox)
         .task(id: activity) {
             try? await Task.sleep(for: .seconds(2.5))
@@ -296,8 +312,9 @@ struct LightboxView: View {
             if let mark = shownMark {
                 MarkBadge(mark: mark).transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
-            if showsControls || overControls {
+            if showsControls || overControls || controlsFocused == true {
                 controls
+                    .focusedValue(\.inLightboxControls, true)
                     .onHover { overControls = $0; if !$0 { wake() } }
                     .transition(.opacity)
             }
@@ -423,6 +440,37 @@ struct LightboxView: View {
             // jnl-feature: lightbox.zoom
             Picker(L10n.catalogueTitle("windows.lightbox.zoom", fallback: "放大镜倍率"), selection: $store.lightboxSettings.loupeScale) {
                 ForEach(LightboxSettings.loupeScales, id: \.self) { Text("\($0 * 100)%") }
+            }
+            Divider()
+            Picker(L10n.catalogueTitle("windows.video.duration", fallback: "每张时长"), selection: $videoDuration) {
+                ForEach(SlideshowVideoSettings.durations, id: \.self) { seconds in
+                    Text(L10n.catalogueTitle("windows.video.seconds", fallback: "%@ 秒").replacingOccurrences(of: "%@", with: "\(Int(seconds))"))
+                }
+            }
+            Picker(L10n.catalogueTitle("windows.video.transition", fallback: "转场"), selection: $videoTransition) {
+                ForEach(SlideshowVideoTransition.allCases, id: \.self) { Text($0.title) }
+            }
+            TextField(L10n.catalogueTitle("windows.video.title", fallback: "片头标题（可选）"), text: $videoTitle)
+            // jnl-feature: lightbox.video
+            Button {
+                if store.videoExport?.phase == .running { store.cancelSlideshowVideo() }
+                else {
+                    var settings = store.videoExport?.settings ?? .init()
+                    settings.secondsPerFrame = videoDuration
+                    settings.transition = videoTransition
+                    settings.title = videoTitle
+                    store.startSlideshowVideo(settings: settings)
+                }
+            } label: {
+                Label(store.videoExport?.phase == .running
+                      ? L10n.catalogueTitle("windows.video.cancel", fallback: "取消视频导出")
+                      : L10n.catalogueTitle("windows.video.export", fallback: "导出无声视频"),
+                      systemImage: store.videoExport?.phase == .running ? "stop.circle" : "film")
+            }
+            .disabled(store.videoExport?.phase != .running && !store.canStartSlideshowVideo)
+            if let video = store.videoExport, video.phase == .running {
+                Text("\(Int((video.progress * 100).rounded()))%")
+                    .monospacedDigit()
             }
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).frame(width: 32, height: 28).contentShape(Rectangle())
@@ -617,25 +665,40 @@ struct LoupeLens: View {
 private struct SpaceHold: ViewModifier {
     let window: NSWindow?
     @Binding var isHeld: Bool
+    let controlsFocused: Bool
+    let wake: @MainActor () -> Void
     @State private var monitor: Any?
     @State private var box = Box()
 
-    private final class Box { weak var window: NSWindow? }
+    private final class Box {
+        weak var window: NSWindow?
+        var controlsFocused = false
+    }
 
     func body(content: Content) -> some View {
         content
             .onChange(of: window, initial: true) { _, window in box.window = window }
+            .onChange(of: controlsFocused, initial: true) { _, value in box.controlsFocused = value }
             .onAppear {
                 guard monitor == nil else { return }
                 let box = box
                 let isHeld = $isHeld
+                let wake = wake
                 monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
                     nonisolated(unsafe) let event = event
                     let handled = MainActor.assumeIsolated { () -> Bool in
-                        guard event.keyCode == 49, let window = box.window, event.window === window else { return false }
+                        guard let window = box.window, event.window === window else { return false }
+                        if event.keyCode == 48, event.type == .keyDown { wake(); return false }
+                        guard event.keyCode == 49 else { return false }
                         if event.type == .keyUp {
+                            guard isHeld.wrappedValue else { return false }
                             isHeld.wrappedValue = false
                         } else if event.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
+                            // As in the workspace, let Space activate the
+                            // focused control during full keyboard access.
+                            guard window.attachedSheet == nil, !LibraryKeyboardShortcuts.isEditingText(in: window),
+                                  !box.controlsFocused, !(NSApp.isFullKeyboardAccessEnabled && window.firstResponder is NSControl)
+                            else { return false }
                             isHeld.wrappedValue = true
                         } else {
                             return false

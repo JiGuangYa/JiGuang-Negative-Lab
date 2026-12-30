@@ -1,7 +1,7 @@
 import Foundation
 
 /// An uncompressed 16-bit TIFF in linear light, with an ICC
-/// profile that describes its wide primaries.
+/// profile that describes its primaries.
 public final class LinearTIFF {
     public struct Info: Sendable {
         public var make: String?
@@ -22,14 +22,16 @@ public final class LinearTIFF {
 
     private let width: Int, height: Int, info: Info
     private let handle: FileHandle
+    private let profile: Data
     private var rows = 0
 
-    public init(width: Int, height: Int, file: URL, info: Info = .init()) throws {
+    public init(width: Int, height: Int, file: URL, info: Info = .init(), linearSRGB: Bool = false, exclusive: Bool = false) throws {
         guard width > 0, height > 0, width <= (Int(UInt32.max) - 1_000_000) / 6 / height else { throw StitchProblem.tooLarge }
         self.width = width
         self.height = height
         self.info = info
-        try Data([73, 73, 42, 0, 0, 0, 0, 0]).write(to: file)
+        profile = linearSRGB ? ICCProfile.linearSRGB : ICCProfile.linearWide
+        try Data([73, 73, 42, 0, 0, 0, 0, 0]).write(to: file, options: exclusive ? .withoutOverwriting : [])
         handle = try FileHandle(forWritingTo: file)
         try handle.seekToEnd()
     }
@@ -89,7 +91,6 @@ public final class LinearTIFF {
             _ = place(bytes(1, 2) + bytes(36867, 2) + bytes(2, 2) + bytes(20, 4) + bytes(at + 18, 4) + bytes(0, 4) + Data(date.utf8) + Data([0]))
             number(34665, at)
         }
-        let profile = ICCProfile.linearWide
         entries.append((34675, 7, profile.count, bytes(place(profile), 4)))
         entries.sort { $0.id < $1.id }
         let directory = start + extra.count

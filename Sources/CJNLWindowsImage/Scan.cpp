@@ -139,7 +139,7 @@ struct Decoder {
         return S_OK;
     }
 
-    HRESULT read(const JNLScan &s, float *out, float *ir) {
+    HRESULT read(const JNLScan &s, float *out, float *ir, UINT left = 0, UINT first = 0) {
         UINT w = s.orientation >= 5 ? s.height : s.width;
         UINT h = s.orientation >= 5 ? s.width : s.height;
         ComPtr<IWICBitmapSource> source;
@@ -213,7 +213,7 @@ struct Decoder {
         std::vector<USHORT> mono(gray ? size_t(rows)*w : 0);
         for (UINT top = 0; top < h; top += rows) {
             UINT n = std::min(rows, h-top), count = n*w;
-            WICRect rect{0, int(top), int(w), int(n)};
+            WICRect rect{int(left), int(first + top), int(w), int(n)};
             BYTE *bytes = reinterpret_cast<BYTE *>(rgba.data());
             UINT stride = w * (extra8 ? 4 : 8);
             CHECK(source->CopyPixels(&rect, stride, stride*n, bytes));
@@ -263,4 +263,36 @@ int32_t jnl_scan_read(JNLScan *s, float *pixels, float *ir) {
 void jnl_scan_close(JNLScan *s) {
     delete static_cast<Decoder *>(s->handle);
     s->handle = nullptr;
+}
+
+// Reopen the actual WIC export. No scaler or full-resolution float plane.
+// Use the same embedded ICC transform and pixel conversion as a full read.
+int32_t jnl_proof_open(const uint8_t *jpeg, uint32_t count, JNLScan *s) {
+    auto d = new(std::nothrow) Decoder;
+    if (!d) return E_OUTOFMEMORY;
+    s->handle = d;
+    CHECK(d->apartment.factory(d->factory));
+    ComPtr<IWICStream> stream;
+    CHECK(d->factory->CreateStream(&stream));
+    CHECK(stream->InitializeFromMemory(const_cast<BYTE *>(jpeg), count));
+    ComPtr<IWICBitmapDecoder> decoder;
+    CHECK(d->factory->CreateDecoderFromStream(stream.Get(), nullptr, WICDecodeMetadataCacheOnDemand, &decoder));
+    GUID container{};
+    CHECK(decoder->GetContainerFormat(&container));
+    if (container != GUID_ContainerFormatJpeg) return WINCODEC_ERR_BADIMAGE;
+    CHECK(decoder->GetFrame(0, &d->frame));
+    CHECK(d->frame->GetSize(&s->width, &s->height));
+    s->orientation = 1;
+    return S_OK;
+}
+
+int32_t jnl_proof_read(JNLScan *s, uint32_t left, uint32_t top, uint32_t width, uint32_t height, float *pixels) {
+    if (!width || !height || width > s->width || height > s->height ||
+        left > s->width - width || top > s->height - height) return E_INVALIDARG;
+    JNLScan tile{};
+    tile.orientation = 1;
+    tile.width = tile.nativeWidth = width;
+    tile.height = tile.nativeHeight = height;
+    try { return static_cast<Decoder *>(s->handle)->read(tile, pixels, nullptr, left, top); }
+    catch (...) { return E_OUTOFMEMORY; }
 }

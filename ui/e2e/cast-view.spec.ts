@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { click, feature, load, tab } from './helpers'
+import { auditWithClock, click, feature, load, runWithFrames, tab } from './helpers'
 
 const badge = (page: Page) => feature(page, 'preview.cast-reading')
 const layer = (page: Page) => page.locator('[data-feature="preview.clipping"][data-cast] canvas')
@@ -16,7 +16,7 @@ const spread = (page: Page, magnified: boolean) =>
   }, magnified)
 
 test('G keeps the magnified cast on, a held G only shows it', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   const plain = await spread(page, false)
   await page.keyboard.press('g')
   await expect(badge(page)).toContainText('偏色 ×4')
@@ -24,13 +24,13 @@ test('G keeps the magnified cast on, a held G only shows it', async ({ page }) =
   await expect(layer(page)).toBeVisible()
   expect(await spread(page, true)).not.toBe(plain)
   expect(await spread(page, false)).toBe(plain)
-  const { violations } = await new AxeBuilder({ page }).analyze()
+  const { violations } = await auditWithClock(page, new AxeBuilder({ page }))
   expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
   await page.keyboard.press('g')
   await expect(badge(page)).toHaveCount(0)
   await page.keyboard.down('g')
   await expect(badge(page)).toBeVisible()
-  await page.waitForTimeout(420)
+  await page.clock.runFor(420)
   await page.keyboard.up('g')
   await expect(badge(page)).toHaveCount(0)
   // The key goes up in another window.
@@ -42,14 +42,15 @@ test('G keeps the magnified cast on, a held G only shows it', async ({ page }) =
 })
 
 test('the magnified cast follows the sliders and the test strip, and ends with a comparison', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   await click(page, 'preview.cast')
   await expect(feature(page, 'preview.cast')).toHaveAttribute('aria-pressed', 'true')
   const before = await badge(page).textContent()
   const tint = feature(page, 'inspector.develop.tint').locator('input[type=number]')
   await tint.fill('40')
   await tint.press('Enter')
-  await expect.poll(() => badge(page).textContent()).not.toBe(before)
+  const changed = expect.poll(() => badge(page).textContent()).not.toBe(before)
+  await runWithFrames(page, changed)
   await page.keyboard.press('t')
   await expect(badge(page)).toBeVisible()
   await expect(page.locator('button[tabindex] canvas[data-cast]').first()).toBeVisible()
@@ -61,12 +62,13 @@ test('the magnified cast follows the sliders and the test strip, and ends with a
   await expect(feature(page, 'compare.stage')).toHaveCount(0)
   await expect(badge(page)).toHaveCount(0)
   await page.keyboard.press('g')
+  await page.clock.resume() // The preview behind the comparison can finish drawing.
   await badge(page).getByRole('button').click()
   await expect(badge(page)).toHaveCount(0)
 })
 
 test('black and white has no cast to magnify', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   await tab(page, 'color')
   await click(page, 'inspector.color.mono')
   await tab(page, 'develop')

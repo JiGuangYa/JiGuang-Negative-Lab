@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef, type ReactNode } from 'react'
 import { Guide } from './Guide'
 import {
   PanelLeft20Filled,
@@ -24,7 +24,8 @@ import {
   Layer20Regular,
   Dismiss20Regular,
 } from '@fluentui/react-icons'
-import { get, useUI, ui, isEmpty, command, client, fail, defaultLayout, rememberLayout, sheet, textScale } from './store'
+import { get, useUI, ui, subscribe, isEmpty, command, client, fail, defaultLayout, rememberLayout, sheet, textScale, pressLightboxCompare } from './store'
+import { comparing } from './comparison'
 import { useTooltips } from './design/Tooltips'
 import { t } from './i18n'
 import { Library, Contact } from './Library'
@@ -36,9 +37,9 @@ import { TetherBar } from './Tether'
 import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
-import { B, Menu, Sheet, below, clamp } from './design/Controls'
+import { B, Menu, Sheet, below, clamp, composing } from './design/Controls'
 import { SecondDisplay } from './SecondDisplay'
-import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can, convertTitle } from './commands'
+import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can, convertTitle, rowLabel } from './commands'
 import { searchFields } from './bridge/generated/spec'
 import s from './Workspace.module.css'
 function Toolbar() {
@@ -53,6 +54,8 @@ function Toolbar() {
     sidebar = useUI((s) => s.sidebar && !s.photoOnly),
     inspector = useUI((s) => s.inspector && !s.photoOnly && !isEmpty(s)),
     compare = useUI((s) => s.compare),
+    undo = useUI(() => rowLabel({ command: 'undo' })),
+    redo = useUI(() => rowLabel({ command: 'redo' })),
     convert = useUI((s) => convertTitle(s))
   const [suggest, show] = useState(false)
   const [choice, choose] = useState(-1)
@@ -85,10 +88,10 @@ function Toolbar() {
       .catch(fail)
   }, [pending, failed, protection, paused, jobs.length])
   return (
-    <header className={s.title}>
-      <div className={'row ' + s.bar} data-jnl-titlebar="">
-        <img width="16" height="16" src="./icon.png" alt="" title={t('app')} />
-        <MenuBar menu={menu?.name === 'export' ? undefined : menu} open={open} />
+    <header className={s.title} data-jnl-titlebar="">
+      <img width="16" height="16" src="./icon.png" alt="" title={t('app')} />
+      <MenuBar menu={menu?.name === 'export' ? undefined : menu} open={open} />
+      <div className={'row ' + s.bar}>
         {menu?.name === 'export' && (
           <Menu role="menu" label={t('export')} point={menu.point} close={() => open(undefined)}>
             <Action menu data-feature="export.previous" />
@@ -105,8 +108,8 @@ function Toolbar() {
           <span data-feature="automation.shortcuts-import">{t('shell.import')}</span>
         </Action>
         <i />
-        <Action data-feature="edit.undo" icon={<ArrowUndo20Regular />} />
-        <Action data-feature="edit.redo" icon={<ArrowRedo20Regular />} />
+        <Action data-feature="edit.undo" label={undo} icon={<ArrowUndo20Regular />} />
+        <Action data-feature="edit.redo" label={redo} icon={<ArrowRedo20Regular />} />
         <span className={'grow ' + s.drag} />
         <div className={s.search}>
           <Search16Regular />
@@ -125,7 +128,7 @@ function Toolbar() {
               command({ type: 'browse', values: { searchText: e.target.value } })
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return
+              if (composing(e.nativeEvent)) return
               if (options.length && ['ArrowDown', 'ArrowUp', 'Escape'].includes(e.key)) {
                 e.preventDefault()
                 if (e.key === 'Escape') show(false)
@@ -238,6 +241,28 @@ function UpdateDownload() {
     </>
   )
 }
+function ImportReview() {
+  const request = useUI((s) => s.state.interruptedImport)
+  const batch = useUI((s) => !!s.state.batch)
+  if (!request) return null
+  const reason = t(!request.canResume ? 'import.changed' : batch ? 'studio.converting' : 'import.detail')
+  const resolve = (discard: boolean) => command({ type: 'resolveImport', id: request.id, discard })
+  return (
+    <div role="group" aria-label={t('shell.import-review')} className={s.notice} data-feature="shell.import-review"
+      onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation() }}>
+      <ArrowSync20Regular className="accent" />
+      <span className="grow" role="status">
+        <strong>{t('import.interrupted', request.count, request.first,
+          request.separateRolls ? t('studio.rollPerFolder') : request.destination)}</strong>
+        <br />
+        <span className="dim" id="import-review-reason">{reason}</span>
+      </span>
+      <B primary label={t('import.resume')} disabled={!request.canResume || batch} aria-describedby="import-review-reason"
+        title={reason} onClick={() => resolve(false)} />
+      <B label={t('import.discard')} onClick={() => resolve(true)} />
+    </div>
+  )
+}
 function Notices() {
   const state = useUI((s) => s.state),
     [hidden, hide] = useState(false)
@@ -247,6 +272,7 @@ function Notices() {
   const busy = state.restartBlocked ?? (!!state.batch || activeJobs())
   return (
     <>
+      {state.interruptedImport && !state.protection && <ImportReview />}
       {state.protection && state.rolls.length > 0 && (
         <div role="alert" className={s.notice} data-feature="protection.readonly">
           <Warning20Filled className="warn" />
@@ -377,18 +403,63 @@ export function Workspace() {
     // The panes keep their own state and widths meanwhile.
     alone = useUI((s) => s.photoOnly && !isEmpty(s)),
     lightbox = useUI((s) => !!s.state.lightbox),
+    sheetOpen = useUI((s) => !!s.sheet),
     error = useUI((s) => s.error),
     prompt = useUI((s) => s.prompt),
     guide = useUI((s) => !!s.guide)
+  // Capture before the workspace becomes inert. A command that waits for
+  // Studio (e.g. Split strip) may also disable its button before showModal
+  // can remember it. Only intervene when native restoration left no focus.
+  const covered = lightbox || sheetOpen
+  const previous = useRef<HTMLElement>(undefined)
+  const wasOpen = useRef(false)
+  useLayoutEffect(() => {
+    const closing = wasOpen.current && !covered
+    wasOpen.current = covered
+    if (!closing || document.activeElement !== document.body) return
+    const old = previous.current
+    if (!old) return
+    const selected = '[data-feature="contact.select"][data-focus=true]'
+    const target = old?.matches('[data-feature="contact.select"]')
+      ? old.closest('[data-feature="contact.grid"]')?.querySelector<HTMLElement>(selected) : old
+    target?.focus({ preventScroll: true })
+    if (document.activeElement === document.body)
+      (document.querySelector<HTMLElement>(selected) ?? document.querySelector<HTMLElement>('nav button'))?.focus()
+  }, [covered])
   useEffect(() => {
-    // The original's key shows it while it is held; a tap switches.
-    let held: number | undefined
+    // A comparison is replaced on swap or reopen. Remember the one the key changed.
+    function originalView() {
+      const s = get()
+      if (s.state.lightbox) return s.state.lightbox.viewID
+      if (comparing(s)) return s.comparison
+      if (s.tool === 'none' && !s.overlay && !s.state.testStrip) return 'photo'
+    }
+    function originalSide() {
+      const s = get()
+      return s.state.lightbox?.showsOriginal ?? (comparing(s) ? s.comparison!.swapped : s.compare)
+    }
+    let held: {
+      key: string; since: number; photo: string; view: ReturnType<typeof originalView>; before: boolean
+      releaseLightbox?: () => Promise<void>
+    } | undefined
+    // Discard immediately, even if the user comes back before key-up.
+    const unsubscribe = subscribe(() => {
+      if (!held) return
+      if (get().state.selectedAssetID !== held.photo || originalView() !== held.view ||
+          (held.view === 'photo' && get().compare === held.before)) held = undefined
+    })
+    function endOriginalHold() {
+      const original = held
+      held = undefined
+      if (original?.releaseLightbox) void original.releaseLightbox()
+      else if (original && originalSide() !== original.before) execute('preview.compare')
+    }
     // The magnified cast does the same with its own key.
     let cast: { key: string; since: number; before: boolean } | undefined
     // All one press of a printer key changes is one undo step.
     let press: { key: string; group: string; last: number } | undefined
     function keydown(e: KeyboardEvent) {
-      if (e.defaultPrevented || get().sheet || get().guide || get().prompt || get().error) return
+      if (e.defaultPrevented || composing(e) || get().sheet || get().guide || get().prompt || get().error) return
       if (stripKey(e)) return e.preventDefault()
       if (takesHand(e)) {
         e.preventDefault()
@@ -408,7 +479,22 @@ export function Workspace() {
       if (key) {
         e.preventDefault()
         if (key === 'preview.cast' && can(key)) cast = { key: e.key.toLowerCase(), since: performance.now(), before: !!get().state.castView }
-        if (key === 'preview.compare') held = e.ctrlKey ? undefined : performance.now()
+        if (key === 'preview.compare') {
+          held = undefined
+          const photo = get().state.selectedAssetID
+          if (!e.ctrlKey && photo && can(key)) {
+            const press = { key: e.key.toLowerCase(), since: performance.now(), photo, before: originalSide() }
+            const box = get().state.lightbox
+            if (box) {
+              held = { ...press, view: box.viewID, releaseLightbox: pressLightboxCompare(box.viewID) }
+              return
+            }
+            execute(key, true)
+            const view = originalView()
+            if (view && originalSide() !== press.before) held = { ...press, view }
+            return
+          }
+        }
         execute(key, true)
       }
     }
@@ -426,22 +512,30 @@ export function Workspace() {
         if (performance.now() - cast.since >= holdMilliseconds) endCastHold()
         cast = undefined
       }
-      if (e.key !== '\\' || held === undefined) return
-      if (performance.now() - held >= holdMilliseconds) execute('preview.compare')
-      held = undefined
+      if (held?.key === e.key.toLowerCase()) {
+        if (performance.now() - held.since >= holdMilliseconds) endOriginalHold()
+        else held = undefined
+      }
     }
     // The key is released in another window then.
     const blur = () => {
       press = undefined
+      endOriginalHold()
       endCastHold()
       ui({ hand: false })
     }
+    const focus = (e: FocusEvent) => {
+      if (held && e.target instanceof Element && e.target.closest('[role=menu]')) endOriginalHold()
+    }
     document.addEventListener('keydown', keydown)
     document.addEventListener('keyup', keyup)
+    document.addEventListener('focusin', focus)
     window.addEventListener('blur', blur)
     return () => {
+      unsubscribe()
       document.removeEventListener('keydown', keydown)
       document.removeEventListener('keyup', keyup)
+      document.removeEventListener('focusin', focus)
       window.removeEventListener('blur', blur)
     }
   }, [])
@@ -451,6 +545,9 @@ export function Workspace() {
       className={s.root}
       data-feature="shell.open"
       inert={lightbox}
+      onFocusCapture={(e) => {
+        if (e.currentTarget.contains(e.target)) previous.current = e.target
+      }}
       onContextMenu={(e) => {
         if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
       }}

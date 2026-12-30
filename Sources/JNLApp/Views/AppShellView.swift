@@ -3,6 +3,46 @@ import AppKit
 import JNLCore
 import SwiftUI
 
+// jnl-feature: shell.import-review
+private struct ImportReview: View {
+    @Environment(LibraryStore.self) private var store
+    let request: InterruptedImport
+
+    var body: some View {
+        let title = String(format: safetyText("import.interrupted", "导入中断 · %@ 个文件 · %@ → %@"),
+                           String(request.count), request.first,
+                           request.separateRolls == true ? safetyText("studio.rollPerFolder", "每个文件夹一卷") : request.destination)
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.clockwise.circle").foregroundStyle(.tint).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: title).font(.headline).lineLimit(2).truncationMode(.middle).help(title)
+                Text(verbatim: reason).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button(safetyText("import.resume", "继续导入")) {
+                Task { await store.resolveImport(request.id, discard: false) }
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(!request.canResume || store.isBatchRunning)
+            .accessibilityHint(reason)
+            Button(safetyText("import.discard", "放弃导入")) {
+                Task { await store.resolveImport(request.id, discard: true) }
+            }
+            .buttonStyle(.glass)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(safetyText("shell.import-review", "检查导入内容"))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private var reason: String {
+        if !request.canResume { return safetyText("import.changed", "图库已更改，请放弃这次导入后重新选择文件。") }
+        if store.isBatchRunning { return safetyText("studio.converting", "请等批量去色罩完成后继续。") }
+        return safetyText("import.detail", "继续时会重新核对原片。放弃导入会保留原片和已核对的副本。")
+    }
+}
+
 /// The main window: a native three-column split view (source list, contact
 /// sheet, preview) with a trailing inspector and a unified Liquid Glass toolbar.
 struct AppShellView: View {
@@ -117,6 +157,11 @@ struct AppShellView: View {
                 }
         }
         .navigationSplitViewStyle(.balanced)
+        .safeAreaInset(edge: .top) {
+            if let request = store.interruptedImport, !store.isImporting, !store.isLibraryWriteProtected {
+                ImportReview(request: request)
+            }
+        }
         // jnl-feature: workspace.search
         .searchable(text: $store.searchText, placement: .toolbar,
                     prompt: Text(L10n.catalogueTitle("windows.workspace.search", fallback: "搜索照片、胶卷或拍摄档案")))
@@ -139,18 +184,19 @@ struct AppShellView: View {
             if note.object as? NSWindow === hostWindow {
                 store.isHandHeld = false
                 store.printerHold = nil
+                store.dropOriginalHold()
                 store.dropCastHold()
                 store.endSpeedEdit()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            // App deactivation does not always make the workspace window resign
-            // key first. End the gesture here so a missing key-up cannot leave
-            // speed edit active when the user returns.
+            // App deactivation does not always make the workspace window resign key first.
+            store.dropOriginalHold()
             store.endSpeedEdit()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
             // An open menu keeps the release of the key to itself.
+            store.dropOriginalHold()
             store.endSpeedEdit()
         }
         .background(WindowReader(window: $hostWindow))
@@ -286,6 +332,7 @@ private struct DetailWorkspaceView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             FilmPreviewView()
+            // jnl-feature: preview.first-roll
             // jnl-feature: preview.mask-hint
             if store.showsMaskHint {
                 Label(L10n.catalogueTitle("windows.preview.mask-hint", fallback: "橙色是底片的色罩，去色罩后显示正常颜色"),
@@ -296,6 +343,9 @@ private struct DetailWorkspaceView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
                     .frame(maxWidth: .infinity)
+                    .transition(.opacity)
+            } else if let hint = store.firstRollHint {
+                FirstRollOptions(hint: hint)
                     .transition(.opacity)
             }
             if store.showsConsistency {
@@ -310,8 +360,49 @@ private struct DetailWorkspaceView: View {
         .animation(.snappy(duration: 0.25), value: showsFilmstrip)
         .animation(.snappy(duration: 0.25), value: store.showsConsistency)
         .animation(.snappy(duration: 0.25), value: store.showsMaskHint)
+        .animation(.snappy(duration: 0.25), value: store.firstRollHint)
         .animation(.snappy(duration: 0.25), value: store.tether != nil)
         .background(AppTheme.canvas)
+    }
+}
+
+/// Occupies the same space below the picture as the film mask explanation.
+private struct FirstRollOptions: View {
+    @Environment(LibraryStore.self) private var store
+    let hint: FirstRollHint
+
+    var body: some View {
+        let dismiss = L10n.catalogueTitle("firstRoll.dismiss", fallback: "关闭导出提示")
+        HStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { choices }.fixedSize()
+                VStack(spacing: 6) { choices }
+            }
+            Button { store.followFirstRoll(hint, .dismiss) } label: {
+                Image(systemName: "xmark")
+            }
+            .accessibilityLabel(dismiss)
+            .help(dismiss)
+        }
+        .buttonStyle(.glass)
+        .textControlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L10n.catalogueTitle("preview.first-roll", fallback: "第一卷的导出选项"))
+    }
+
+    @ViewBuilder private var choices: some View {
+        Button(L10n.catalogueTitle("firstRoll.photo", fallback: "导出这张照片…")) {
+            store.followFirstRoll(hint, .photo)
+        }
+        if hint.total > 1 {
+            let title = hint.remaining > 0
+                ? String(format: L10n.catalogueTitle("firstRoll.develop", fallback: "再去色罩 %@ 张并导出整卷 %@ 张…"),
+                         "\(hint.remaining)", "\(hint.total)")
+                : String(format: L10n.catalogueTitle("firstRoll.roll", fallback: "导出整卷 %@ 张…"), "\(hint.total)")
+            Button(title) { store.followFirstRoll(hint, .roll) }
+        }
     }
 }
 
@@ -449,6 +540,13 @@ struct LibraryKeyboardShortcuts: ViewModifier {
             guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
             key = String(character)
         }
+        // Focus can enter an editor between pressing a speed key and releasing
+        // it. End the hold without firing its tap command in the new context.
+        if eventWindow.attachedSheet != nil || isEditingText(in: eventWindow) {
+            if store.speedEditHold != nil { store.endSpeedEdit() }
+            if event.type == .keyUp { store.routeShortcutRelease(key) }
+            return false
+        }
         if event.type == .keyUp { return store.releaseSpeedEdit(key) || store.routeShortcutRelease(key) }
         guard flags.isEmpty || flags == .shift else {
             // ⌘S or ⌘X is a command, whatever letter is still down.
@@ -459,7 +557,7 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         // its tap command.
         if store.speedEditHold != nil, store.speedEditControl(for: key) != nil { return true }
         // While a letter is held down the arrows change its value.
-        if store.speedEditHold != nil, eventWindow.attachedSheet == nil {
+        if store.speedEditHold != nil {
             if key == "delete" {
                 if !event.isARepeat { store.resetHeldSpeedEdit() }
                 return true
@@ -469,8 +567,7 @@ struct LibraryKeyboardShortcuts: ViewModifier {
                 return true
             }
         }
-        if flags.isEmpty, eventWindow.attachedSheet == nil, !isEditingText(in: eventWindow),
-           store.pressSpeedEdit(key, repeating: event.isARepeat) { return true }
+        if flags.isEmpty, store.pressSpeedEdit(key, repeating: event.isARepeat) { return true }
         // The sidebar moves through its own rows while it has the focus.
         if key == "up" || key == "down", window.firstResponder is NSTableView { return false }
         // Delete removes the chosen point of the curve, not the photo.
@@ -479,12 +576,16 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         // With full keyboard access Space presses the focused control.
         if key == "space", NSApp.isFullKeyboardAccessEnabled { return false }
         return store.routeShortcut(key, modifiers: flags == .shift ? .shift : [], repeating: event.isARepeat,
-                                   editingText: isEditingText(in: eventWindow), adjustable: focusIsAdjustable(in: eventWindow),
-                                   sheet: eventWindow.attachedSheet != nil)
+                                   adjustable: focusIsAdjustable(in: eventWindow))
     }
 
-    private static func isEditingText(in window: NSWindow) -> Bool {
+    static func isComposing(in window: NSWindow? = NSApp.keyWindow) -> Bool {
+        (window?.firstResponder as? NSTextInputClient)?.hasMarkedText() == true
+    }
+
+    static func isEditingText(in window: NSWindow) -> Bool {
         let responder = window.firstResponder
+        if isComposing(in: window) { return true }
         if responder is NSText || responder is NSTextView { return true }
         if let field = responder as? NSTextField, field.isEditable { return true }
         return false
@@ -507,6 +608,9 @@ private struct RollSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .sheet(isPresented: Binding(get: { store.copyCheck != nil }, set: { if !$0 { store.closeCopyCheck() } })) {
+                CopyCheckView().workspaceAlert(store, in: .sheet)
+            }
             .sheet(isPresented: Binding(get: { store.lightCheck != nil }, set: { if !$0 { store.closeLightCheck() } })) {
                 LightCheckView().workspaceAlert(store, in: .sheet)
             }
@@ -527,6 +631,16 @@ private struct RollSheets: ViewModifier {
             }
             .sheet(isPresented: Binding(get: { store.rollHistory?.fromSettings == false }, set: { if !$0 { store.closeRollHistory() } })) {
                 RollHistoryView()
+            }
+            .sheet(isPresented: Binding(get: { store.threeLightDraft != nil }, set: { if !$0 { store.closeThreeLight() } })) {
+                if let draft = store.threeLightDraft {
+                    ThreeLightView(draft: draft).id(draft.id).workspaceAlert(store, in: .sheet)
+                }
+            }
+            .sheet(isPresented: Binding(get: { store.exposureBracketDraft != nil }, set: { if !$0 { store.closeExposureBracket() } })) {
+                if let draft = store.exposureBracketDraft {
+                    ExposureBracketView(draft: draft).id(draft.id).workspaceAlert(store, in: .sheet)
+                }
             }
             .sheet(isPresented: Binding(get: { store.newPhotosDraft != nil }, set: { if !$0 { store.closeNewPhotos() } })) {
                 NewPhotosView().workspaceAlert(store, in: .sheet)
@@ -669,10 +783,12 @@ private struct ExportSheets: ViewModifier {
             .sheet(isPresented: $store.isShowingExportSetup) {
                 ExportSetupView()
                     .environment(store)
+                    .workspaceAlert(store, in: .sheet)
             }
             .sheet(isPresented: $store.isShowingExportQueue) {
                 ExportQueueView()
                     .environment(store)
+                    .workspaceAlert(store, in: .sheet)
             }
             .sheet(isPresented: $store.isShowingBatchFailures) {
                 BatchFailuresView()
@@ -738,10 +854,11 @@ extension View {
     /// Route file errors to the active presenter so they are immediately actionable.
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
-            if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
+            if store.isShowingExportSetup || store.isShowingExportQueue { return .sheet }
+            if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil || store.threeLightDraft != nil || store.exposureBracketDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.photoPrint != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil || store.match != nil
-                || store.lightCheck != nil || store.fixedDust != nil || store.whiteSource != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
+                || store.copyCheck != nil || store.lightCheck != nil || store.fixedDust != nil || store.whiteSource != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

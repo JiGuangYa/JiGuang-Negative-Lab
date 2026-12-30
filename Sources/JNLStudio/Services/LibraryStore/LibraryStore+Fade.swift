@@ -144,7 +144,7 @@ package extension LibraryStore {
         curve.master = toneCurve.master
         guard curve != toneCurve else { return }
         if session.step == nil || session.step != editPosition {
-            guard registerUndo("还原褪色", changing: [session.assetID]) else { return }
+            guard registerUndo(.init("command.restoreFade", fallback: "还原褪色"), changing: [session.assetID]) else { return }
             fade?.step = editPosition
         }
         isShowingOriginal = false
@@ -206,7 +206,7 @@ package extension LibraryStore {
         guard let session = fade, let restoration = session.restoration, !targets.isEmpty else { return }
         // The step for the photo in view becomes part of the one for all.
         if let step = session.step, step == editPosition, undoManager?.canUndo == true { undoManager?.undo() }
-        guard registerUndo("还原整卷褪色", changing: targets.map(\.id)) else { return }
+        guard registerUndo(.init(.fadeGroup), changing: targets.map(\.id)) else { return }
         closeFade()
         if spatialEditingMode == .fade { spatialEditingMode = .none }
         for target in targets {
@@ -255,37 +255,37 @@ package extension LibraryStore {
     // MARK: Words
 
     /// What was found, or why nothing changes.
-    var fadeSummary: String {
-        func words(_ key: String, _ fallback: String, _ values: String...) -> String {
-            var text = L10n.catalogueTitle(key, fallback: fallback)
-            for value in values { if let place = text.range(of: "%@") { text.replaceSubrange(place, with: value) } }
-            return text
-        }
-        guard let session = fade else { return "" }
+    var fadeSummary: String { fadeSummaryMessage.text }
+
+    var fadeSummaryMessage: StudioMessage {
+        guard let session = fade else { return .empty }
         if let group = session.group, !group.isDone {
-            return words("fade.group.measuring", "正在测量第 %@ 张，共 %@ 张", String(min(group.seen + 1, group.total)), String(group.total))
+            return StudioMessage("fade.group.measuring", "正在测量第 %@ 张，共 %@ 张", min(group.seen + 1, group.total), group.total)
         }
         switch session.phase {
-        case .measuring: return words("fade.measuring", "正在测量…")
-        case .even: return words("fade.even", "各层染料褪色相近。整体偏色请用白平衡")
-        case .unclear: return session.group == nil ? words("fade.unclear", "画面里从暗到亮的灰色太少，无法判断褪色")
-            : words("fade.group.unclear", "这些照片里的灰色太少，无法判断褪色")
+        case .measuring: return StudioMessage("fade.measuring", "正在测量…")
+        case .even: return StudioMessage("fade.even", "各层染料褪色相近。整体偏色请用白平衡")
+        case .unclear: return session.group == nil ? StudioMessage("fade.unclear", "画面里从暗到亮的灰色太少，无法判断褪色")
+            : StudioMessage("fade.group.unclear", "这些照片里的灰色太少，无法判断褪色")
         case .ready: break
         }
-        guard let restoration = session.restoration else { return "" }
-        var parts: [String] = []
+        guard let restoration = session.restoration else { return .empty }
+        var summary: StudioMessage
         if let group = session.group {
-            parts.append(words("fade.group.used", "按 %@ 张估算", String(group.total - group.unclear.count)))
-            if !group.unclear.isEmpty { parts.append(words("fade.group.unused", "%@ 张灰色太少，未参与", String(group.unclear.count))) }
+            summary = StudioMessage("fade.group.used", "按 %@ 张估算", group.total - group.unclear.count)
+            if !group.unclear.isEmpty {
+                summary += .literal(" · ") + StudioMessage("fade.group.unused", "%@ 张灰色太少，未参与", group.unclear.count)
+            }
         } else {
-            parts.append(words("fade.ready", "已按画面里的灰色还原"))
+            summary = StudioMessage("fade.ready", "已按画面里的灰色还原")
         }
         if restoration.isNearlyLost {
             let left = restoration.survival, least = min(left.red, left.green, left.blue)
             // Red light is held back by the cyan layer, and so on.
-            let layer = least == left.red ? words("fade.cyan", "青") : least == left.green ? words("fade.magenta", "品红") : words("fade.yellow", "黄")
-            parts.append(words("fade.lost", "%@染料已所剩无几，只能部分还原", layer))
+            let layer = least == left.red ? ("fade.cyan", "青") : least == left.green ? ("fade.magenta", "品红") : ("fade.yellow", "黄")
+            let name = L10n.catalogueTitle(layer.0, fallback: layer.1)
+            summary += .literal(" · ") + StudioMessage("fade.lost", "%@染料已所剩无几，只能部分还原", name, keys: ["0": layer.0])
         }
-        return parts.joined(separator: " · ")
+        return summary
     }
 }

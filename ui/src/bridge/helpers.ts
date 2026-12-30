@@ -1,4 +1,4 @@
-import { albumFields, flatEncoding } from './generated/spec'
+import { albumFields, dngEncoding, flatEncoding } from './generated/spec'
 import type {
   FilmStripFrame, NormalizedPoint, HealSpot, FilmAsset, FilmRoll, SmartAlbumField, SmartAlbumRule, StudioState,
 } from './generated/studio'
@@ -78,10 +78,16 @@ function push(value?: string) {
 }
 export const canExportMaster = (a?: FilmAsset) => !!a?.isConverted && !a.isSlide && !a.retouchedFrom
 
+export const negativeMaster = (recipe: StudioState['exportRecipe']) => !!recipe.linearDNG || recipe.picture === 'flatMaster'
+export function includesDNG(recipe: StudioState['exportRecipe'], { plans, selected }: StudioState['exportPlans']) {
+  return !!recipe.linearDNG || plans.some((p) => selected.includes(p.id) && p.recipe.linearDNG)
+}
+
 /** The sheet keeps the finished settings while showing the fixed master encoding. */
 export function outputRecipe(draft: StudioState['exportRecipe']): StudioState['exportRecipe'] {
-  if (draft.picture !== 'flatMaster') return draft
-  return { ...draft, ...flatEncoding, grayscale: undefined, sharpening: undefined, frame: undefined }
+  if (!negativeMaster(draft)) return draft
+  const encoding = draft.linearDNG ? { ...dngEncoding, picture: undefined } : flatEncoding
+  return { ...draft, ...encoding, grayscale: undefined, sharpening: undefined, frame: undefined }
 }
 export function filename(
   a: FilmAsset,
@@ -116,7 +122,7 @@ export function filename(
   const stem = component(
     template.replace(/\{([^}]*)\}/g, (token, k) => (Object.hasOwn(fields, k) ? component(fields[k]) : token)),
   )
-  return (stem || component(fields.name) || 'JNL') + suffix + '.' + (recipe.format === 'jpeg' ? 'jpg' : 'tif')
+  return (stem || component(fields.name) || 'JNL') + suffix + '.' + (recipe.linearDNG ? 'dng' : recipe.format === 'jpeg' ? 'jpg' : recipe.format === 'avif' ? 'avif' : 'tif')
 }
 /** Size of the largest upright picture of the same shape within one that was
  * turned, as `StraightenGeometry.cropScale` has it. */

@@ -25,17 +25,19 @@ import {
   LayoutColumnTwo20Regular,
   FullScreenMaximize20Regular,
   Info16Regular,
+  Dismiss16Regular,
 } from '@fluentui/react-icons'
-import { get, ui, useUI, isEmpty, client, current, command, fail, notice, subscribeDraft } from './store'
-import { mark, execute, can } from './commands'
+import { get, ui, useUI, isEmpty, client, current, command, fail, notice, subscribeDraft, held } from './store'
+import { mark, execute, can, cropKeys, nudgeCorner, rowLabel } from './commands'
 import { GuideLink } from './Guide'
 import { Action } from './Action'
-import { t } from './i18n'
-import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, type Position } from './design/Controls'
+import { t, toolSummary } from './i18n'
+import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, composing, type Position } from './design/Controls'
 import { upload } from './bridge/client'
+import type { FirstRollAction } from './bridge/generated/studio'
 import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, FilmEdgeMountState, NormalizedPoint as Point, PictureMap, RenamedFolderOffer as NearbyOffer } from './bridge/generated/studio'
-import { cropGuides, quality, full, spotLimit, strokeLimit } from './bridge/generated/spec'
-import { at, Handles, type Handle } from './Geometry'
+import { canvasKeys, cropGuides, quality, full, spotLimit, strokeLimit } from './bridge/generated/spec'
+import { at, canvasSlider, Handles, type Handle } from './Geometry'
 import { around, flipY, inside, reach, through } from './bridge/picture'
 import { spot } from './bridge/helpers'
 import { useSize } from './Library'
@@ -141,7 +143,7 @@ function FilmEdge({ mount: { canvas, pictureFrame: f, film, paper, holes } }: { 
         background: film,
       }}
     >
-      <path d={holes} fill={paper} />
+      {holes && <path d={holes} fill={paper} />}
     </svg>
   )
 }
@@ -192,6 +194,7 @@ function Notice() {
     s.sheet || s.prompt || s.error || s.importing || s.state.batch || (s.state.protection && s.toast === t('studio.readonly')) ? undefined : s.toast,
   )
   const action = useUI((s) => s.toastAction),
+    undo = useUI((s) => s.toastAction === 'undo' ? rowLabel({ command: 'undo' }) : undefined),
     count = useUI((s) => s.toastCount),
     seen = !!message
   useEffect(() => {
@@ -217,7 +220,7 @@ function Notice() {
           {t('export.notice.' + action)}
         </button>
       ) : action && (
-        <button type="button" className="ghost" data-feature="export.notice" onClick={follow}>
+        <button type="button" className="ghost" data-feature="export.notice" aria-label={undo} data-tip={undo} onClick={follow}>
           {t('export.notice.' + action)}
         </button>
       )}
@@ -263,8 +266,8 @@ function Importing() {
 function Sharing() {
   const progress = useUI((s) => (s.state.batch || s.importing ? undefined : s.state.sharing))
   if (!progress) return null
-  const { stitching } = progress,
-    label = stitching ? t('stitch.progress', stitching) : t('share.progress')
+  const { stitching, threeLight, exposureBracket } = progress,
+    label = exposureBracket ? t('bracket.progress', exposureBracket) : threeLight ? t('rgb.progress', threeLight) : stitching ? t('stitch.progress', stitching) : t('share.progress')
   return (
     <div className={'floating stack ' + s.batch} role="group" aria-label={label} data-feature="share.progress">
       <div className="row">
@@ -273,9 +276,9 @@ function Sharing() {
             {label}
           </span>
         ) : (
-          <span className="cut grow">{t('share.preparing')}</span>
+          <span className="cut grow">{threeLight || exposureBracket ? label : t('share.preparing')}</span>
         )}
-        {stitching ? progress.completed + '%' : progress.completed + ' / ' + progress.total}
+        {stitching || threeLight || exposureBracket ? progress.completed + '%' : progress.completed + ' / ' + progress.total}
         <Action data-feature="share.cancel">{t('cancel')}</Action>
       </div>
       <progress aria-label={label} value={progress.completed} max={progress.total || 1} />
@@ -284,13 +287,33 @@ function Sharing() {
 }
 /** Its own row, so the photo is never covered. */
 export function MaskHint() {
-  const shown = useUI((u) => !!u.state.maskHint && !u.state.testStrip && !comparing(u) && u.tool === 'none')
-  return shown ? (
-    <p className={s.hint} role="note" data-feature="preview.mask-hint">
-      <Info16Regular />
-      {t('preview.mask-hint')}
-    </p>
-  ) : null
+  const mask = useUI((u) => u.state.maskHint),
+    hint = useUI((u) => u.state.firstRollHint),
+    editing = useUI((u) => !!u.state.testStrip || comparing(u) || u.tool !== 'none' || (!!u.state.firstRollHint && u.photoOnly))
+  if (editing || (!mask && !hint)) return null
+  const follow = (action: FirstRollAction) => {
+    if (hint) void command({ type: 'firstRoll', hint, action })
+  }
+  return (
+    <div data-feature="preview.first-roll">
+      {mask && (
+        <p className={s.hint} role="note" data-feature="preview.mask-hint">
+          <Info16Regular />
+          {t('preview.mask-hint')}
+        </p>
+      )}
+      {hint && (
+        <div className={s.firstRoll} role="group" aria-label={t('preview.first-roll')}>
+          <B data-first-roll="photo" label={t('firstRoll.photo')} onClick={() => follow('photo')} />
+          {hint.total > 1 && (
+            <B data-first-roll="roll" onClick={() => follow('roll')}
+              label={hint.remaining ? t('firstRoll.develop', hint.remaining, hint.total) : t('firstRoll.roll', hint.total)} />
+          )}
+          <B icon={<Dismiss16Regular />} label={t('firstRoll.dismiss')} onClick={() => follow('dismiss')} />
+        </div>
+      )}
+    </div>
+  )
 }
 /** `actual` keeps one photo pixel per screen pixel, whatever the window does. */
 type View = { z: number; x: number; y: number; actual?: boolean }
@@ -730,7 +753,12 @@ function Photo({ a }: { a: FilmAsset }) {
     grey = useUI((s) => s.state.greyPair),
     fade = useUI((s) => s.state.fade)
   const cropRect = d.crop?.rect ?? full,
-    dimensions = Math.round(w * cropRect.width) + ' × ' + Math.round(h * cropRect.height)
+    dimensions = Math.round(w * cropRect.width) + ' × ' + Math.round(h * cropRect.height),
+    zoomLabel = view.z === 1 ? t('fit') : Math.round((view.z / actual) * 100) + '%'
+  function calibrate() {
+    if (map) void command({ type: 'sample', mode: 'colorChecker', points: corners.map((p) => through(map.inverse, p)) })
+    ui({ tool: 'none' })
+  }
   // Beside a tilted scan there is no photo.
   const outline = map === wholePicture ? map?.scan : undefined
   const ringSize = map && brushSize(map, brush, { width: px, height: py }) * view.z
@@ -838,6 +866,7 @@ function Photo({ a }: { a: FilmAsset }) {
             map={map}
             corners={corners}
             setCorners={setCorners}
+            calibrate={calibrate}
             size={{ width: px * view.z, height: py * view.z }}
             startCrop={startCrop}
             turning={turning}
@@ -947,9 +976,9 @@ function Photo({ a }: { a: FilmAsset }) {
                 )}
               </>
             ) : (
-              mode === 'fade' ? <span data-feature="canvas.fade-summary" role="status">{fade?.summary}</span>
+              mode === 'fade' ? <span data-feature="canvas.fade-summary" role="status">{toolSummary(fade)}</span>
                 : mode === 'greyPair'
-                ? <span data-feature="canvas.grey-summary" role="status">{grey?.summary}</span>
+                ? <span data-feature="canvas.grey-summary" role="status">{toolSummary(grey)}</span>
                 : <span>{t('tool.' + mode)}</span>
             )}
             {mode === 'colorChecker' && (
@@ -962,10 +991,7 @@ function Photo({ a }: { a: FilmAsset }) {
                 <B
                   data-feature="inspector.develop.calibrate"
                   primary
-                  onClick={() => {
-                    if (map) void command({ type: 'sample', mode, points: corners.map((p) => through(map.inverse, p)) })
-                    ui({ tool: 'none' })
-                  }}
+                  onClick={calibrate}
                 />
               </>
             )}
@@ -989,31 +1015,29 @@ function Photo({ a }: { a: FilmAsset }) {
                   </Action>
                 )}
                 {!!fade.targets && <Action data-feature="canvas.fade-apply">{t('fade.apply', fade.targets)}</Action>}
-                <Action data-feature="canvas.fade-discard">{t('cancel')}</Action>
               </>
             )}
-            {mode === 'greyPair' && (
-              <>
-                {!!grey?.targets && <Action data-feature="canvas.grey-apply" />}
-                <Action data-feature="canvas.grey-discard">{t('cancel')}</Action>
-              </>
-            )}
-            {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
-            <B
-              primary={mode === 'crop' || mode === 'greyPair' || mode === 'fade'}
-              onClick={() => mode === 'crop' ? execute('edit.finish') : ui({ tool: 'none' })}
-              label={t(
-                [
-                  'colorChecker',
-                  'densityFilmBase',
-                  'densityMaximum',
-                  'neutralWhiteBalance',
-                  'straightenLine',
-                ].includes(mode)
-                  ? 'cancel'
-                  : 'done',
-              )}
-            />
+            {mode === 'greyPair' && !!grey?.targets && <Action data-feature="canvas.grey-apply" />}
+            <div className={s.finish}>
+              {mode === 'fade' && fade && <Action data-feature="canvas.fade-discard">{t('cancel')}</Action>}
+              {mode === 'greyPair' && <Action data-feature="canvas.grey-discard">{t('cancel')}</Action>}
+              {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
+              <B
+                primary={mode === 'crop' || mode === 'greyPair' || mode === 'fade'}
+                onClick={() => mode === 'crop' ? execute('edit.finish') : ui({ tool: 'none' })}
+                label={t(
+                  [
+                    'colorChecker',
+                    'densityFilmBase',
+                    'densityMaximum',
+                    'neutralWhiteBalance',
+                    'straightenLine',
+                  ].includes(mode)
+                    ? 'cancel'
+                    : 'done',
+                )}
+              />
+            </div>
           </div>
         )}
       </div>
@@ -1062,6 +1086,7 @@ function Photo({ a }: { a: FilmAsset }) {
               data-feature="preview.hud.zoom"
               type="range"
               aria-label={t('preview.hud.zoom')}
+              aria-valuetext={zoomLabel}
               min="1"
               max={max}
               step=".01"
@@ -1075,7 +1100,7 @@ function Photo({ a }: { a: FilmAsset }) {
               onClick={() => zoomTo(view.z * 1.3)}
             />
             <Action data-feature="preview.zoom" className="ghost">
-              {view.z === 1 ? t('fit') : Math.round((view.z / actual) * 100) + '%'}
+              {zoomLabel}
             </Action>
             <Action data-feature="preview.detail" className="ghost">
               {t('actual')}
@@ -1129,6 +1154,7 @@ function Overlay({
   map,
   corners,
   setCorners,
+  calibrate,
   size,
   startCrop,
   turning,
@@ -1137,6 +1163,7 @@ function Overlay({
   map?: PictureMap
   corners: Point[]
   setCorners: (p: Point[]) => void
+  calibrate: () => void
   size: Size
   startCrop: (grip: CropGrip, e: PointerEvent) => void
   turning: boolean
@@ -1155,6 +1182,83 @@ function Overlay({
   const [path, draw] = useState<Point[]>([]),
     d = a.adjustments,
     whole = useUI((s) => s.state.wholePicture)
+  const handles = mode === 'crop' ? (perspective ? 'perspective' : 'crop') :
+    mode === 'colorChecker' && map ? 'chart' : undefined
+  const origin = useRef<{ control: HTMLElement; feature: string }>(undefined)
+  useLayoutEffect(() => {
+    const active = document.activeElement
+    if (handles || mode === 'radialMask') {
+      // A command that also changes the active inspector tab must let the
+      // tablist move focus to its new selection.
+      if (active?.closest('dialog,select,[role=tab],input:not([type=range])')) return
+      if (!origin.current) origin.current = {
+        control: active instanceof HTMLElement ? active : document.body,
+        feature: mode === 'radialMask' ? 'inspector.local.add' :
+          handles === 'chart' ? 'inspector.develop.chart' : 'inspector.frame.crop',
+      }
+      // Mask edits can also start on the inspector's own sliders.
+      if (handles) ref.current?.querySelector<SVGElement>('[role=slider]')?.focus({ preventScroll: true })
+    } else if (origin.current) {
+      const { control, feature } = origin.current
+      if (active === document.body) {
+        control.focus({ preventScroll: true })
+        if (document.activeElement === document.body)
+          document.querySelector<HTMLButtonElement>('button[data-feature="' + feature + '"]:enabled')?.focus()
+      }
+      origin.current = undefined
+    }
+  }, [handles, mode])
+  // Repeats describe one continuous drag from its original position. The
+  // host still enforces the aspect ratio, limits, locks and undo grouping.
+  const heldGrip = useRef<{ grip: CropGrip; group: string; x: number; y: number }>(undefined)
+  function steps(e: React.KeyboardEvent<SVGElement>, confirm?: () => void) {
+    if (composing(e.nativeEvent) || e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return
+    if (confirm && e.key === 'Enter') {
+      e.preventDefault()
+      if (!e.repeat && !drag.current) confirm()
+      return
+    }
+    const nudge = cropKeys[(e.shiftKey ? 'Shift+' : '') + e.key]
+    if (!nudge?.startsWith('nudgeCrop.')) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (drag.current || held(get(), a.id, mode === 'crop') || get().state.selectedSection === 'trash') return
+    const [, dx, dy] = nudge.split('.').map(Number)
+    return { dx, dy }
+  }
+  const maskGroup = useRef('')
+  function moveMask(apply: (dx: number, dy: number, group: string) => void) {
+    return (e: React.KeyboardEvent<SVGElement>) => {
+      const step = steps(e, () => execute('edit.finish'))
+      if (!step) return
+      if (!e.repeat || !maskGroup.current) maskGroup.current = crypto.randomUUID()
+      apply(step.dx / canvasKeys.steps, step.dy / canvasKeys.steps, maskGroup.current)
+    }
+  }
+  function key(e: React.KeyboardEvent<SVGSVGElement>) {
+    const target = e.target
+    if (!handles || !(target instanceof SVGElement) || !target.matches('[role=slider]')) return
+    const step = steps(e, handles === 'chart' ? () => can('inspector.develop.chart') && calibrate() : undefined)
+    if (!step || !can(handles === 'chart' ? 'inspector.develop.chart' : 'inspector.frame.crop')) return
+    const { dx, dy } = step
+    if (handles === 'crop') {
+      const grip = (target.dataset.edge ?? 'move') as CropGrip
+      if (!e.repeat || heldGrip.current?.grip !== grip)
+        heldGrip.current = { grip, group: crypto.randomUUID(), x: 0, y: 0 }
+      const held = heldGrip.current
+      held.x += dx
+      held.y += dy
+      void command({
+        type: 'cropDrag', id: a.id, grip, group: held.group, start: { x: 0, y: 0 }, point: { x: held.x, y: held.y },
+        width: canvasKeys.steps, height: canvasKeys.steps, keepsShape: false, fromCenter: false,
+      })
+    } else {
+      const index = Number(target.dataset.corner)
+      const points = nudgeCorner(perspective ?? corners, index, dx, dy)
+      if (handles === 'perspective') ui({ perspective: points })
+      else setCorners(points)
+    }
+  }
   // Measured from the top left of the picture, like everything drawn here.
   const point = (e: PointerEvent) => {
     const p = at(ref.current!, e.clientX, e.clientY)
@@ -1251,6 +1355,7 @@ function Overlay({
   return (
     <svg
       className={s.overlay}
+      onKeyDown={key}
       viewBox="0 0 1 1"
       preserveAspectRatio="none"
       ref={ref}
@@ -1272,6 +1377,8 @@ function Overlay({
           <g transform={pixels}>
             {perspective.map((p, i) => (
               <circle key={i} cx={p.x * size.width} cy={p.y * size.height} r="8"
+                {...canvasSlider(t('canvas.perspective') + ' · ' + t('canvas.' + canvasKeys.corners[i]), p)}
+                data-corner={i}
                 fill="white" stroke="var(--accent)" strokeWidth="2" style={{ cursor: 'move' }}
                 onPointerDown={(e) => {
                   if (e.button !== 0) return
@@ -1369,6 +1476,8 @@ function Overlay({
               {corners.map((p, i) => (
                 <g
                   key={i}
+                  {...canvasSlider(t('canvas.chart') + ' · ' + canvasKeys.patches[i], p)}
+                  data-corner={i}
                   onPointerDown={(e) => {
                     const from = point(e)
                     capture(e, (v) => setCorners(corners.map((c, n) => (i === n ? { x: clamp(p.x + v.x - from.x), y: clamp(p.y + v.y - from.y) } : c))))
@@ -1378,7 +1487,7 @@ function Overlay({
                 >
                   <ellipse rx="15" ry="15" fill="#162e39" stroke="white" strokeWidth="1.2" />
                   <text y="4.5" textAnchor="middle" fill="white" fontSize="13">
-                    {[1, 6, 24, 19][i]}
+                    {canvasKeys.patches[i]}
                   </text>
                 </g>
               ))}
@@ -1392,15 +1501,16 @@ function Overlay({
                 const a = onScreen(part.shape.center), b = onScreen(part.end)
                 const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI
                 const length = Math.hypot(size.width, size.height)
+                const shift = (handle: number, dx: number, dy: number, group: string) => {
+                  const moved = (p: Point) => onScan({ x: p.x / size.width + dx, y: p.y / size.height + dy })
+                  editPart(item.id, index, {
+                    shape: { ...part.shape, center: handle === 2 ? part.shape.center : moved(a) },
+                    end: handle === 0 ? part.end : moved(b),
+                  }, group)
+                }
                 const gradient = (e: PointerEvent, handle: number) => {
                   const group = crypto.randomUUID(), from = point(e)
-                  capture(e, (v) => {
-                    const moved = (p: Point) => onScan({ x: p.x / size.width + v.x - from.x, y: p.y / size.height + v.y - from.y })
-                    editPart(item.id, index, {
-                      shape: { ...part.shape, center: handle === 2 ? part.shape.center : moved(a) },
-                      end: handle === 0 ? part.end : moved(b),
-                    }, group)
-                  })
+                  capture(e, (v) => shift(handle, v.x - from.x, v.y - from.y, group))
                 }
                 return (
                   <g key={item.id} data-feature="canvas.gradient" stroke="white" style={{ filter: 'drop-shadow(0 1px 1px #000)' }}>
@@ -1408,6 +1518,10 @@ function Overlay({
                       <g key={j} transform={`translate(${a.x + (b.x - a.x) * j / 2} ${a.y + (b.y - a.y) * j / 2}) rotate(${angle})`}>
                         <line y1={-length} y2={length} opacity={j === 1 ? 0.5 : 0.9} pointerEvents="none" />
                         <circle r="7" fill={['white', 'var(--accent)', 'black'][j]} style={{ cursor: 'move' }}
+                          {...canvasSlider(t(['canvas.gradientStart', 'canvas.gradientMiddle', 'canvas.gradientEnd'][j]), {
+                            x: (a.x + (b.x - a.x) * j / 2) / size.width, y: (a.y + (b.y - a.y) * j / 2) / size.height,
+                          })}
+                          onKeyDown={moveMask((x, y, group) => shift(j, x, y, group))}
                           onPointerDown={(e) => gradient(e, j)} />
                       </g>
                     ))}
@@ -1465,9 +1579,22 @@ function Overlay({
                     strokeDasharray="7 5"
                     pointerEvents="none"
                   />
-                  <circle data-feature="canvas.mask" r="9" onPointerDown={(e) => move(e)} />
+                  <circle data-feature="canvas.mask" r="9" onPointerDown={(e) => move(e)}
+                    {...canvasSlider(t('canvas.mask'), { x: c.x / size.width, y: c.y / size.height })}
+                    onKeyDown={moveMask((dx, dy, group) => editPart(item.id, index, {
+                      shape: { ...m, center: onScan({ x: c.x / size.width + dx, y: c.y / size.height + dy }) },
+                    }, group))}
+                  />
                   <rect
                     data-feature="canvas.radius"
+                    {...canvasSlider(t('canvas.radius'), { x: rx / size.width, y: ry / size.height })}
+                    onKeyDown={moveMask((dx, dy, group) => editPart(item.id, index, {
+                      shape: {
+                        ...m,
+                        radiusX: clamp(m.radiusX + (odd ? dy * size.height : dx * size.width) / scale.x, 0.015),
+                        radiusY: clamp(m.radiusY + (odd ? dx * size.width : dy * size.height) / scale.y, 0.015),
+                      },
+                    }, group))}
                     style={{ cursor: 'nwse-resize' }}
                     x={rx - 8}
                     y={ry - 8}

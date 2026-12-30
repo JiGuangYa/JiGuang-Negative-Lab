@@ -1,3 +1,4 @@
+import { outputRecipe } from '../bridge/helpers'
 import { recipe as jpeg } from '../bridge/generated/spec'
 import type { ExportRecipe, StudioState, TetherCommand, TetherSettings, TetherState } from '../bridge/generated/studio'
 
@@ -22,12 +23,12 @@ export function changeTether(
   switch (c.action) {
     case 'open': {
       const settings = remembered ?? defaults
-      const recipe = state.exportRecipe
+      const recipe = outputRecipe(state.exportRecipe)
       return {
         settings,
         autoExports: settings.converts && !!remembered?.autoExport,
         exportProblem: settings.converts ? undefined : 'convert',
-        recipeName: [recipe.format.toUpperCase(), recipe.format === 'tiff' && recipe.bitDepth + '-bit',
+        recipeName: [recipe.linearDNG ? 'DNG' : recipe.format.toUpperCase(), recipe.format === 'tiff' && recipe.bitDepth + '-bit',
           recipe.maxLongEdge && recipe.maxLongEdge + ' px'].filter(Boolean).join(' '),
         destination: state.exportDestinationFolder.replaceAll('/', '\\'),
         draft: { existing: 0, includesExisting: false, roll, usesRoll: !!c.rollID, name: '', canStart: false },

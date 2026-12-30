@@ -7,6 +7,10 @@ package struct SharePreparation: Codable, Sendable, Equatable {
     package let total: Int
     /// Shots that are being joined. The rest is then in hundredths.
     package var stitching: Int?
+    /// Confirmed RGB triplets, also in hundredths.
+    package var threeLight: Int?
+    /// Confirmed two- or three-frame exposure brackets, also in hundredths.
+    package var exposureBracket: Int?
 }
 
 /// A file made for another program. It is good as long as the photo would
@@ -170,7 +174,7 @@ package extension LibraryStore {
     }
 
     /// Runs `make` with progress and a way to cancel.
-    internal func prepareFiles(_ total: Int, stitching: Int? = nil, failed: @escaping @MainActor () -> Void = {},
+    internal func prepareFiles(_ total: Int, stitching: Int? = nil, threeLight: Int? = nil, exposureBracket: Int? = nil, failed: @escaping @MainActor () -> Void = {},
                                make: @escaping @MainActor (LibraryStore, @escaping @MainActor (Int) -> Void) async throws -> [URL],
                                done: @escaping @MainActor ([URL]) -> Void) {
         shareTask?.cancel()
@@ -178,14 +182,16 @@ package extension LibraryStore {
         let number = shareNumber
         shareCompleted = 0
         // Joining shots always takes a while.
-        sharePreparation = stitching.map { SharePreparation(completed: 0, total: total, stitching: $0) }
-        statusNotice = stitching.map { StudioMessage("studio.stitching", "正在拼接 %@ 张…", $0) }
+        sharePreparation = (stitching ?? threeLight ?? exposureBracket).map { _ in SharePreparation(completed: 0, total: total, stitching: stitching, threeLight: threeLight, exposureBracket: exposureBracket) }
+        statusNotice = exposureBracket.map { StudioMessage("bracket.progress", "正在合成 %@ 张包围曝光", $0) }
+            ?? threeLight.map { StudioMessage("rgb.progress", "正在合成 %@ 组 RGB 底片", $0) }
+            ?? stitching.map { StudioMessage("studio.stitching", "正在拼接 %@ 张…", $0) }
             ?? StudioMessage("studio.sharePreparing", "正在准备 %@ 张照片…", total)
         shareTask = Task { [weak self, sharePreparationDelay] in
             // A quick one is over before the panel could be read.
             let shows = Task { [weak self] in
                 try await Task.sleep(for: sharePreparationDelay)
-                if let self, shareNumber == number, !Task.isCancelled { sharePreparation = SharePreparation(completed: shareCompleted, total: total, stitching: stitching) }
+                if let self, shareNumber == number, !Task.isCancelled { sharePreparation = SharePreparation(completed: shareCompleted, total: total, stitching: stitching, threeLight: threeLight, exposureBracket: exposureBracket) }
             }
             var succeeded = false
             defer {
@@ -208,6 +214,16 @@ package extension LibraryStore {
                 done(files)
             } catch {
                 guard let self, shareNumber == number else { return }
+                if threeLight != nil || exposureBracket != nil {
+                    if Task.isCancelled || error is CancellationError {
+                        statusNotice = exposureBracket != nil ? StudioMessage("bracket.cancelled", "已取消合成包围曝光底片") : StudioMessage("rgb.cancelled", "已取消合成 RGB 底片")
+                    } else {
+                        let message = (error as? StudioMessageError)?.notice ?? (exposureBracket != nil ? StudioMessage("bracket.failure", "无法合成包围曝光底片：%@", error.localizedDescription) : StudioMessage("rgb.failure", "无法合成 RGB 底片：%@", error.localizedDescription))
+                        statusNotice = message
+                        alert = message
+                    }
+                    return
+                }
                 if let stitching, !Task.isCancelled, !(error is CancellationError) {
                     statusNotice = StudioMessage("studio.stitchFailed", "%@ 张没有拼接", stitching)
                     alert = (error as? StudioMessageError)?.notice ?? StudioMessage("studio.stitchError", "没能拼接：%@", error.localizedDescription)

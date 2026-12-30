@@ -8,17 +8,18 @@ package protocol StudioUndoManaging: AnyObject {
     var isUndoing: Bool { get }
     var canUndo: Bool { get }
     var canRedo: Bool { get }
+    var undoTitle: String? { get }
+    var redoTitle: String? { get }
     func undo()
     func redo()
     func removeAllActions()
-    func setActionName(_ name: String)
-    func record(_ store: LibraryStore, action: @escaping @MainActor (LibraryStore) -> Void)
+    func record(_ store: LibraryStore, named name: EditAction, action: @escaping @MainActor (LibraryStore) -> Void)
 }
 
 @MainActor @Observable
 package final class StudioUndoHistory: StudioUndoManaging {
     private struct Entry {
-        var name = ""
+        let name: EditAction
         var apply: () -> Void
     }
 
@@ -37,7 +38,7 @@ package final class StudioUndoHistory: StudioUndoManaging {
         guard groupingDepth == 0, let last = pending.last else { return }
         let entries = pending
         pending.removeAll()
-        append(Entry(name: last.name) { for entry in entries.reversed() { entry.apply() } })
+        append(Entry(name: isUndoing ? entries[0].name : last.name) { for entry in entries.reversed() { entry.apply() } })
     }
 
     private var past: [Entry] = []
@@ -46,12 +47,16 @@ package final class StudioUndoHistory: StudioUndoManaging {
     private var isRedoing = false
     package var canUndo: Bool { !past.isEmpty }
     package var canRedo: Bool { !future.isEmpty }
-    package var undoActionName: String? { past.last?.name }
-    package var redoActionName: String? { future.last?.name }
+    package var undoTarget: StudioMessage? { past.last?.name.message }
+    package var redoTarget: StudioMessage? { future.last?.name.message }
+    package var undoTitle: String? { undoTarget?.text }
+    package var redoTitle: String? { redoTarget?.text }
+    package var undoActionName: String? { undoTitle }
+    package var redoActionName: String? { redoTitle }
 
-    package func record(_ store: LibraryStore, action: @escaping @MainActor (LibraryStore) -> Void) {
+    package func record(_ store: LibraryStore, named name: EditAction, action: @escaping @MainActor (LibraryStore) -> Void) {
         owner = store
-        let entry = Entry { [weak store] in if let store { action(store) } }
+        let entry = Entry(name: name) { [weak store] in if let store { action(store) } }
         append(entry)
     }
 
@@ -63,16 +68,6 @@ package final class StudioUndoHistory: StudioUndoManaging {
         } else {
             if !isRedoing { future.removeAll() }
             past.append(entry)
-        }
-    }
-
-    package func setActionName(_ name: String) {
-        if groupingDepth > 0, !pending.isEmpty {
-            pending[pending.count - 1].name = name
-        } else if isUndoing, !future.isEmpty {
-            future[future.count - 1].name = name
-        } else if !past.isEmpty {
-            past[past.count - 1].name = name
         }
     }
 

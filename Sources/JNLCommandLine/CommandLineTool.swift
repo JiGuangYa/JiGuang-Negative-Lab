@@ -17,6 +17,9 @@ private func installInterruptHandler() {
         activeDevelopment.withLock { $0 }?.cancel()
         return true
     }, true)
+    // Launchers can pass down their ignore-Ctrl-C flag. Installing a
+    // handler alone still leaves Ctrl-Break as the only working interrupt.
+    SetConsoleCtrlHandler(nil, false)
 }
 #else
 import Darwin
@@ -63,14 +66,26 @@ enum CommandLineTool {
 
     static func message(_ value: String) {
         let line = value.split(whereSeparator: \.isNewline).joined(separator: " ")
-        FileHandle.standardError.write(Data((line + "\n").utf8))
+        try? FileHandle.standardError.write(contentsOf: Data((line + "\n").utf8))
     }
 
-    static func json(_ record: some Encodable) {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        // Records only contain strings, booleans and counts.
-        if let data = try? encoder.encode(record) { FileHandle.standardOutput.write(data + Data([10])) }
+    /// An early reader close is an operational failure. Stop the batch
+    /// before publishing another image that the caller cannot learn about.
+    private struct Output: Sendable {
+        let service: FileDevelopment
+
+        private func write(_ data: Data) throws {
+            do { try FileHandle.standardOutput.write(contentsOf: data + Data([10])) }
+            catch { throw FileDevelopment.Failure(service.text("cli.output", "Could not write to standard output.")) }
+        }
+
+        func line(_ value: String) throws { try write(Data(value.utf8)) }
+
+        func json(_ record: some Encodable) throws {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            try write(encoder.encode(record))
+        }
     }
 
     struct Listed: Encodable {
@@ -79,17 +94,22 @@ enum CommandLineTool {
     }
 
     static func main() async {
+        #if !os(Windows)
+        // Report EPIPE through the same write error path as on Windows.
+        signal(SIGPIPE, SIG_IGN)
+        #endif
         let args = Array(CommandLine.arguments.dropFirst())
         let service = service()
-        if args == ["--help"] || args == ["develop", "--help"] { print(help(service)); return }
-        if args == ["--version"] { print(version); return }
-        if args == ["presets"] || args == ["presets", "--json"] {
-            do {
+        let output = Output(service: service)
+        do {
+            if args == ["--help"] || args == ["develop", "--help"] { try output.line(help(service)); return }
+            if args == ["--version"] { try output.line(version); return }
+            if args == ["presets"] || args == ["presets", "--json"] {
                 let items = try service.presets().map { Listed(name: service.name($0), builtIn: $0.isBuiltIn) }
-                if args.count == 2 { json(items) } else { for item in items { print(item.name) } }
-            } catch { message(service.diagnostic(error)); exit(1) }
-            return
-        }
+                if args.count == 2 { try output.json(items) } else { for item in items { try output.line(item.name) } }
+                return
+            }
+        } catch { message(service.diagnostic(error)); exit(1) }
         guard args.first == "develop" else {
             message(service.text("cli.invalid", "Invalid argument") + " " + args.joined(separator: " ") + " (jnl --help)")
             exit(2)
@@ -100,7 +120,7 @@ enum CommandLineTool {
 
         // A signal requests cooperative cancellation. Leave the encoder and
         // unwind ExportFile's defer before terminating the process.
-        let task = Task { try await develop(options, service: service) }
+        let task = Task { try await develop(options, output: output) }
         #if os(Windows)
         activeDevelopment.withLock { $0 = task }
         installInterruptHandler()
@@ -116,27 +136,27 @@ enum CommandLineTool {
         catch { message(service.diagnostic(error)); exit(1) }
     }
 
-    static func develop(_ options: DevelopArguments, service: FileDevelopment) async throws -> Bool {
+    private static func develop(_ options: DevelopArguments, output: Output) async throws -> Bool {
         #if os(Windows)
         let engine = PortableEngine(decoder: WindowsScanDecoder(), encoder: WindowsScanExporter(version: version),
                                     text: WindowsTextRasterizer())
         #else
         let engine = CoreImageStudioEngine()
         #endif
-        let results = try await service.develop(
+        let results = try await output.service.develop(
             options.inputs, to: options.output, engine: engine, preset: options.preset, recipe: options.recipe,
             roll: options.roll, overwrite: options.overwrite,
             progress: { done, total in
                 if !options.json { message("[\(done + 1)/\(total)]") }
             },
             report: { result in
-                if options.json { json(result) }
+                if options.json { try output.json(result) }
                 if let error = result.error { message(result.input + " — " + error) }
-                else if !options.json, let output = result.output { print(output) }
+                else if !options.json, let path = result.output { try output.line(path) }
             }
         )
         let failed = results.count { !$0.ok }
-        if options.json { json(["total": results.count, "succeeded": results.count - failed, "failed": failed]) }
+        if options.json { try output.json(["total": results.count, "succeeded": results.count - failed, "failed": failed]) }
         return failed == 0
     }
 }

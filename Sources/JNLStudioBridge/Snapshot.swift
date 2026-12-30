@@ -29,12 +29,14 @@ extension StudioBridge {
 
     private func matchState() -> MatchState? {
         guard let session = store.match else { return nil }
+        let summary = store.matchSummaryMessage
         return MatchState(
             reference: session.reference, brightness: session.brightness, colour: session.colour, strength: session.strength,
-            changes: session.pending == 0 ? session.changes.count : 0, summary: store.matchSummary,
+            changes: session.pending == 0 ? session.changes.count : 0, summary: summary.text, summaryParts: summary.parts,
             frames: session.frames.map { frame in
-                MatchFrameState(
-                    id: frame.id, status: session.status(frame), label: store.matchLabel(frame),
+                let label = store.matchLabelMessage(frame)
+                return MatchFrameState(
+                    id: frame.id, status: session.status(frame), label: label.text, labelParts: label.parts,
                     picture: session.full(frame).map { "\($0.exposure),\($0.temperature),\($0.tint)" }
                 )
             }
@@ -77,8 +79,10 @@ extension StudioBridge {
 
     private func fixedDustState() -> FixedDustState? {
         guard let session = store.fixedDust else { return nil }
+        let summary = store.fixedDustSummaryMessage
         return FixedDustState(
-            title: session.title, phase: session.phase, seen: session.seen, total: session.total, summary: store.fixedDustSummary,
+            title: session.title, phase: session.phase, seen: session.seen, total: session.total,
+            summary: summary.text, summaryParts: summary.parts,
             aspect: session.aspect,
             finds: session.finds.map { find in
                 .init(id: find.id, path: find.path, radius: find.radius, photos: find.photos, isIncluded: find.isIncluded)
@@ -202,7 +206,8 @@ extension StudioBridge {
             exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright,
             dragOut: s.dragOutFormat == .share ? nil : s.dragOutFormat,
             textSize: InterfaceTextSize.current(in: defaults) == .standard ? nil : .current(in: defaults),
-            editor: s.externalEditorName, notifies: s.notifiesWhenFinished ? nil : false)
+            editor: s.externalEditorName, notifies: s.notifiesWhenFinished ? nil : false,
+            softProof: s.softProofPreferences())
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let picture = s.pictureMap(whole: false)
@@ -222,13 +227,16 @@ extension StudioBridge {
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
             rollList: s.rollList, selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
+            albumEditRefusal: s.albumEditRefusal?.parts,
             photoAlbums: s.photoAlbums.map { .init(id: $0.id, name: $0.name, holds: s.albumHoldsSelection($0)) },
             albumOrder: s.showsAlbumOrder ? true : nil,
             albumDraft: s.albumDraft.map { draft in
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
                       suggestions: albumSuggestions(for: draft.album), leftOut: draft.leftOut)
             },
-            yearbook: s.yearbook, renameDraft: s.renameDraft, moveDraft: s.moveDraft, stockDraft: s.stockDraft, newPhotosDraft: s.newPhotosDraft, rollHistory: s.rollHistory,
+            yearbook: s.yearbook, renameDraft: s.renameDraft, moveDraft: s.moveDraft, stockDraft: s.stockDraft, newPhotosDraft: s.newPhotosDraft,
+            threeLightDraft: s.threeLightDraft, threeLightRefusal: s.threeLightRefusal?.parts,
+            exposureBracketDraft: s.exposureBracketDraft, exposureBracketRefusal: s.exposureBracketRefusal?.parts, rollHistory: s.rollHistory,
             filmStocks: s.filmStockChoices,
             processingSource: s.selectedAssetRoll.flatMap { s.processingSource(for: $0.id)?.name }, releaseNotes: s.releaseNotes,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
@@ -237,6 +245,7 @@ extension StudioBridge {
             activeDevelopmentPresetID: s.activeDevelopmentPresetID,
             pasteGroups: pasteOptions.compactMap { s.pasteGroups.contains($0.1) ? $0.0 : nil },
             linkDevelopment: s.linkDevelopment, presetAmount: s.presetAmount, editHistory: s.editHistory, editPosition: s.editPosition,
+            undoTarget: history.undoTarget?.parts, redoTarget: history.redoTarget?.parts,
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             lastDevelopedID: s.lastDevelopedPhoto?.id, printer: s.printer, testStrip: s.testStrip,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
@@ -245,7 +254,10 @@ extension StudioBridge {
             previousExportSummary: s.previousExportSummary,
             exportSkipped: s.isShowingExportSetup && !s.exportDraftSkipped.ids.isEmpty ? s.exportDraftSkipped : nil,
             exportSameName: s.exportSameName, exportPreflight: s.exportPreflight,
-            exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
+            exportProof: s.exportProof, exportProofBlock: s.isShowingExportSetup ? s.exportProofBlock : nil,
+            exportProofEstimate: s.exportProofEstimate,
+            exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportSetupFolder ?? platform.defaultExportFolder)?.path ?? "",
+            exportSettingsFolder: s.exportSettingsFolder?.path,
             exportJobs: s.exportJobs.map(JobSummary.init),
             contactSheet: s.contactSheet.map {
                 .init(count: $0.assetIDs.count, title: $0.title, revision: $0.previewRevision, printed: $0.printed,
@@ -254,10 +266,18 @@ extension StudioBridge {
             contactSheetRecipe: s.contactSheetRecipe,
             photoPrint: s.photoPrint.map {
                 let paper = s.printerPaper
-                return .init(count: $0.assetIDs.count, offline: $0.offline, undeveloped: $0.undeveloped, printed: $0.printed,
+                let sequence = $0.sequence.map { draft in
+                    let size = draft.layout
+                    return FrameSequenceState(token: draft.token, order: draft.order, revision: draft.revision,
+                        settings: draft.settings, prepared: draft.prepared, preparing: draft.preparing, canUndo: draft.canUndo,
+                        width: size?.width, height: size?.height, problem: draft.problem?.parts,
+                        exportBlock: s.exportQueueProtectionNotice?.parts)
+                }
+                return .init(sequence: sequence, sequenceBlock: s.sequenceBlock?.parts, count: $0.assetIDs.count,
+                             offline: $0.offline, undeveloped: $0.undeveloped, printed: $0.printed,
                              paper: paper.title, width: paper.width, height: paper.height)
             },
-            photoPrintSettings: s.photoPrintSettings,
+            photoPrintSettings: s.photoPrintSettings, sequenceExportProgress: s.sequenceExportProgress,
             webAlbum: s.webAlbum.map {
                 .init(photos: Array($0.assetIDs.prefix(24)), count: $0.assetIDs.count, leftOut: $0.leftOut, title: $0.title,
                       details: $0.details, note: $0.note, written: $0.written, file: $0.file?.path)
@@ -292,6 +312,7 @@ extension StudioBridge {
             },
             filmEdge: s.selectedAssetRoll.map { roll in
                 .init(measurement: s.filmEdgeMeasurement, sourceAssetID: roll.filmEdgeSource?.assetID,
+                      sourceFormat: roll.filmEdgeSource?.format, blocked: s.filmEdgeBlock?.rawValue,
                       sourceAvailable: s.filmEdgeSourceAvailable, candidates: s.selectedAsset?.wantsRollEdge == true ? s.filmEdgeCandidates.map(\.id) : [])
             },
             filmEdgeMount: filmEdgeMountState(),
@@ -301,13 +322,20 @@ extension StudioBridge {
             },
             printMapSettings: s.printMapSettings,
             autoLevel: autoLevelState(),
+            copyCheck: s.copyCheck,
             lightCheck: s.lightCheck,
             fixedDust: fixedDustState(),
             whiteSource: s.whiteSource.map { panel in
-                .init(title: panel.title, current: panel.current,
-                      choices: panel.choices.map { .init(id: $0.id, name: $0.white.name, filmStock: $0.filmStock, frames: $0.white.frames,
-                                                         hasSameStock: $0.hasSameStock, hasSameCamera: $0.hasSameCamera) },
-                      selected: panel.selected, isSearching: panel.isSearching, samples: panel.samples, changes: panel.changes, summary: s.whiteSourceSummary)
+                let summary = s.whiteSourceSummaryMessage
+                return WhiteSourceState(
+                    title: panel.title, current: panel.current,
+                    choices: panel.choices.map {
+                        .init(id: $0.id, name: $0.white.name, filmStock: $0.filmStock, frames: $0.white.frames,
+                              hasSameStock: $0.hasSameStock, hasSameCamera: $0.hasSameCamera)
+                    },
+                    selected: panel.selected, isSearching: panel.isSearching, samples: panel.samples, changes: panel.changes,
+                    summary: summary.text, summaryParts: summary.parts
+                )
             },
             retakes: s.retakes,
             scanRigs: s.scanRigPanel.map { panel in
@@ -320,32 +348,43 @@ extension StudioBridge {
             },
             defaultRigName: s.scanRigs.current?.name,
             match: matchState(),
-            fade: s.fade.map {
-                .init(phase: $0.phase, summary: s.fadeSummary, strength: $0.strength, isBusy: $0.isBusy, group: s.fadeGroup.count,
-                      isSelection: s.selectedAssets.count > 1, targets: s.fadeTargets.count)
+            fade: s.fade.map { session in
+                let summary = s.fadeSummaryMessage
+                return FadeState(phase: session.phase, summary: summary.text, summaryParts: summary.parts,
+                                 strength: session.strength, isBusy: session.isBusy, group: s.fadeGroup.count,
+                                 isSelection: s.selectedAssets.count > 1, targets: s.fadeTargets.count)
             },
-            greyPair: s.greyPair.map {
-                .init(points: $0.points, dark: $0.darkIndex, summary: s.greyPairSummary, isRefused: $0.refusal != nil, targets: s.greyPairTargets.count)
+            greyPair: s.greyPair.map { session in
+                let summary = s.greyPairSummaryMessage
+                return GreyPairState(points: session.points, dark: session.darkIndex, summary: summary.text,
+                                     summaryParts: summary.parts, isRefused: session.refusal != nil, targets: s.greyPairTargets.count)
             },
             tether: tetherState(),
             frameLog: s.frameLog.map {
-                .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, notice: $0.notice?.parts, isWarning: $0.isWarning)
+                .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, preview: $0.preview,
+                      isReading: $0.isReading, notice: $0.notice?.parts, isWarning: $0.isWarning)
             },
             record: s.selectedAsset.map { asset in
                 .init(values: FrameRecordField.allCases.map { asset.record?.text($0) ?? "" }, exposureValue: s.selectedExposureValue)
             },
             lightbox: s.lightbox.flatMap { session in
                 guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }
-                return .init(survey: session.isSurvey ? s.lightboxPhotos : nil,
+                return .init(viewID: session.viewID, survey: session.isSurvey ? s.lightboxPhotos : nil,
                              surveySizes: session.isSurvey ? s.lightboxPhotos.map {
                                  let size = s.finishedPixelSize(of: $0) ?? CGSize()
                                  return .init(width: Int(size.width), height: Int(size.height))
                              } : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
-            }, lightboxSettings: s.lightboxSettings, secondDisplay: secondDisplayState(), queuePaused: s.isExportQueuePaused,
+            }, lightboxSettings: s.lightboxSettings,
+            videoExport: s.videoExport.map { .init(phase: $0.phase, progress: $0.progress, output: $0.output, error: $0.error,
+                                                   count: $0.count, settings: $0.settings) },
+            secondDisplay: secondDisplayState(), queuePaused: s.isExportQueuePaused,
             queueProblem: s.exportPauseNotice?.parts,
-            batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, draggingOut: s.isDraggingOut ? true : nil, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
-            recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, archive: s.archive, backupDate: s.backupStatus.date, protection: protection,
+            batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, draggingOut: s.isDraggingOut ? true : nil, maskHint: s.showsMaskHint ? true : nil,
+            firstRollHint: s.firstRollHint, firstRollReviewCount: s.firstRollReviewCount, libraryFolderURL: s.libraryFolderURL,
+            interruptedImport: s.isLibraryWriteProtected || s.isImporting ? nil : s.interruptedImport,
+            recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, archive: s.archive, libraryCheck: s.libraryCheck,
+            backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,
             update: updater?.readyUpdate == nil || update == .checking ? update : .ready,
             updateFailure: updateFailure, restartBlocked: s.blocksUpdateRestart,

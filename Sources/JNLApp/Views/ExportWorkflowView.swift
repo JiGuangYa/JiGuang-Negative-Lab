@@ -24,17 +24,20 @@ struct ExportPicturePicker: View {
 
     var body: some View {
         // jnl-feature: export.flat-master
-        Picker(L10n.catalogueTitle("windows.export.flat-master", fallback: "画面"), selection: Binding(
-            get: { recipe.picture ?? .finished },
-            set: { recipe.picture = $0 == .finished ? nil : $0 }
-        )) {
+        // jnl-feature: export.linear-dng
+        Picker(L10n.catalogueTitle("windows.export.flat-master", fallback: "画面"), selection: $recipe.outputPicture) {
             ForEach(StudioOptions.exportPictures, id: \.self) { picture in
                 Text(L10n.catalogueTitle("windows.export." + picture.rawValue, fallback: picture == .finished ? "成品" : "平光母片"))
                     .tag(picture)
             }
         }
         .pickerStyle(.segmented)
-        if recipe.isFlatMaster {
+        if recipe.isLinearDNG {
+            Text(L10n.catalogueTitle("windows.export.linear-dng", fallback: "已去色罩的负片可导出为 16 位线性扫描，保留负像、裁剪和除尘，略去反转、调色和边框。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if recipe.isFlatMaster {
             Text(L10n.catalogueTitle("windows.export.flatHint", fallback: "固定 16 位 TIFF，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -48,21 +51,44 @@ struct ExportEncodingPickers: View {
 
     var body: some View {
         // jnl-feature: export.format
+        // jnl-feature: export.avif
         Picker("格式", selection: Binding(
             get: { recipe.format },
             set: { recipe.format = $0; recipe.applyFormatConstraints() }
         )) {
-            ForEach(StudioOptions.formats) { Text($0.title).tag($0) }
+            if recipe.isLinearDNG {
+                Text(verbatim: "DNG").tag(ExportFileFormat.tiff)
+            } else {
+                ForEach(StudioOptions.formats) { Text($0.title).tag($0) }
+            }
         }
         .pickerStyle(.segmented)
         // jnl-feature: export.depth
-        Picker("位深", selection: $recipe.bitDepth) {
-            ForEach(StudioOptions.bitDepths) { Text($0.title).tag($0) }
+        Picker("位深", selection: Binding(
+            get: { recipe.format == .avif ? ExportBitDepth(rawValue: recipe.resolvedAVIFBitDepth) ?? .eight : recipe.bitDepth },
+            set: { value in
+                if recipe.format == .avif {
+                    recipe.avifBitDepth = value.rawValue == 10 ? 10 : nil
+                    recipe.bitDepth = .eight
+                } else {
+                    recipe.bitDepth = value
+                }
+            }
+        )) {
+            if recipe.format == .avif {
+                ForEach(StudioOptions.avifBitDepths, id: \.self) { depth in
+                    Text("\(depth)-bit").tag(ExportBitDepth(rawValue: depth) ?? .eight)
+                }
+            } else {
+                ForEach(StudioOptions.bitDepths) { Text($0.title).tag($0) }
+            }
         }
         .disabled(!recipe.allowsDepthSelection)
         // jnl-feature: export.colorspace
         Picker("输出色域", selection: $recipe.colorSpace) {
-            if recipe.isFlatMaster {
+            if recipe.isLinearDNG {
+                Text(L10n.catalogueTitle("windows.export.dngProfile", fallback: "线性 sRGB")).tag(ExportColorSpace.sRGB)
+            } else if recipe.isFlatMaster {
                 Text(L10n.catalogueTitle("windows.export.flatProfile", fallback: "JNL Flat Density")).tag(ExportColorSpace.sRGB)
             } else {
                 ForEach(StudioOptions.colorSpaces) { Text($0.title).tag($0) }
@@ -91,7 +117,7 @@ struct ExportSetupView: View {
 
                 Section("输出文件") {
                     ExportPicturePicker(recipe: $store.exportRecipe)
-                    let flat = store.exportRecipe.isFlatMaster
+                    let flat = store.exportRecipe.isNegativeMaster
                     let encoding = flat ? Binding.constant(store.exportRecipe.normalized) : $store.exportRecipe
                     LabeledContent("快速配方") {
                         HStack(spacing: 8) {
@@ -112,8 +138,10 @@ struct ExportSetupView: View {
                     ExportEncodingPickers(recipe: encoding)
                         .disabled(flat)
 
-                    if store.exportRecipe.usesJPEGQuality {
-                        LabeledContent("JPEG 品质") {
+                    if store.exportRecipe.usesQuality {
+                        LabeledContent(store.exportRecipe.format == .avif
+                                       ? L10n.catalogueTitle("windows.export.avifQuality", fallback: "AVIF 品质")
+                                       : "JPEG 品质") {
                             HStack(spacing: 10) {
                                 // jnl-feature: export.quality
                                 Slider(value: $store.exportRecipe.jpegQuality, in: StudioOptions.quality, step: StudioOptions.qualityStep)
@@ -133,6 +161,10 @@ struct ExportSetupView: View {
                     // jnl-feature: export.sharpening.strength
                     ExportSharpeningPickers(sharpening: encoding.sharpening)
                         .disabled(flat)
+
+                    if store.exportRecipe.normalized.format == .jpeg, let sample = store.exportDraftAssets.first {
+                        ExportProofView(asset: sample).id(sample.id)
+                    }
 
                     TextField("文件名后缀", text: encoding.filenameSuffix)
                         .disabled(flat)
@@ -157,7 +189,7 @@ struct ExportSetupView: View {
                 }
 
                 ExportFrameSection()
-                    .disabled(store.exportRecipe.isFlatMaster)
+                    .disabled(store.exportRecipe.isNegativeMaster)
 
                 Section("文件名") {
                     TextField("命名模板", text: $store.exportRecipe.editableTemplate, prompt: Text("留空则使用原文件名"))
@@ -190,7 +222,7 @@ struct ExportSetupView: View {
                 Section("保存位置") {
                     LabeledContent("文件夹") {
                         Button {
-                            store.chooseExportDestinationFolder()
+                            if store.chooseExportDestinationFolder() { store.checkExport() }
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "folder")
@@ -243,7 +275,7 @@ struct ExportSetupView: View {
                         }
                     }
                     if skipped > 0 {
-                        Text(StudioMessage.skippedMasters(skipped).text).foregroundStyle(.secondary)
+                        Text(StudioMessage.skippedMasters(skipped, includesDNG: store.includesLinearDNG(store.exportRecipe)).text).foregroundStyle(.secondary)
                     }
                     if let check = store.exportPreflight, let gray = check.grayFiles {
                         Text(String(format: L10n.catalogueTitle("export.grayCount", fallback: "%@ 张灰度，%@ 张 RGB"),
@@ -281,7 +313,7 @@ struct ExportSetupView: View {
             }
             .padding(16)
         }
-        .frame(width: CGFloat(600).withText, height: store.exportRecipe.usesJPEGQuality ? 780 : 740)
+        .frame(width: CGFloat(600).withText, height: store.exportRecipe.usesQuality ? 780 : 740)
         .background(.ultraThinMaterial)
         .onChange(of: CheckInput(
             recipe: store.exportRecipe, plans: store.exportPlans, folder: store.exportDestinationFolder,
@@ -309,14 +341,52 @@ struct ExportSetupView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("导出正片")
                     .font(.title3.weight(.semibold))
-                Text("配置会随每个任务保存，可在后台连续输出。")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                if let total = store.firstRollReviewCount {
+                    FirstRollReview(total: total)
+                } else {
+                    Text("配置会随每个任务保存，可在后台连续输出。")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             GuideButton("export")
         }
         .padding(18)
+    }
+}
+
+/// Keep the scope and destination in view while the settings scroll.
+private struct FirstRollReview: View {
+    @Environment(LibraryStore.self) private var store
+    let total: Int
+
+    var body: some View {
+        let recipe = store.exportRecipe.normalized
+        let plans = store.exportPlans.active.count
+        let scope = String(format: L10n.catalogueTitle("firstRoll.scope", fallback: "本次选中 %@ 张，整卷共 %@ 张"),
+                           "\(store.exportDraftAssetCount)", "\(total)")
+        let files = store.exportPreflight.map {
+            String(format: L10n.catalogueTitle("windows.export.fileCount", fallback: "共 %@ 个文件"), "\($0.files)")
+        }
+        let destination = store.exportDestinationFolder?.path(percentEncoded: false) ?? L10n.text("选择文件夹")
+        VStack(alignment: .leading, spacing: 2) {
+            Text([scope, files].compactMap { $0 }.joined(separator: " · "))
+                .monospacedDigit()
+            Text([
+                recipe.summary,
+                recipe.usesQuality ? recipe.qualityText : nil,
+                recipe.maxLongEdge == nil && recipe.printSize == nil ? L10n.catalogueTitle("windows.full", fallback: "原始尺寸") : nil,
+                plans == 0 ? nil : String(format: L10n.catalogueTitle("firstRoll.additional", fallback: "附加方案 %@ 个"), "\(plans)"),
+            ].compactMap { $0 }.joined(separator: " · "))
+            Text(destination)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(destination)
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -549,10 +619,10 @@ private struct ExportFrameSection: View {
         Section("画廊留白") {
             // jnl-feature: export.frame
             Toggle("为照片加上留白和说明", isOn: Binding(
-                get: { !store.exportRecipe.isFlatMaster && store.exportRecipe.frame != nil },
+                get: { !store.exportRecipe.isNegativeMaster && store.exportRecipe.frame != nil },
                 set: { store.exportRecipe.frame = $0 ? last : nil }
             ))
-            if !store.exportRecipe.isFlatMaster, let frame = store.exportRecipe.frame {
+            if !store.exportRecipe.isNegativeMaster, let frame = store.exportRecipe.frame {
                 HStack(alignment: .top, spacing: 18) {
                     if let asset = store.exportDraftAssets.first {
                         // jnl-feature: export.frame.preview
@@ -718,12 +788,16 @@ struct ExportQueueView: View {
                     Button(String(format: L10n.catalogueTitle("queue.retry-failed", fallback: "全部重试（%@）"),
                                   String(store.retryableFailureCount))) { store.retryFailedExports() }
                 }
-                if store.canManagePendingExports {
-                    if store.isExportQueuePaused {
-                        // jnl-feature: queue.paused
-                        // jnl-feature: queue.resume
+                if store.isExportQueuePaused && store.exportQueueWriteProtection == nil {
+                    // jnl-feature: queue.paused
+                    // jnl-feature: queue.resume
+                    if store.pendingExportCount == 0 {
+                        Button(L10n.catalogueTitle("queue.retrySave", fallback: "重试保存")) { store.resumeExportQueue() }
+                    } else {
                         Button("继续导出") { store.resumeExportQueue() }
                     }
+                }
+                if store.canManagePendingExports {
                     // jnl-feature: queue.all
                     Button("全部取消", role: .destructive) { store.cancelPendingExports() }
                 }
@@ -765,6 +839,10 @@ struct ExportQueueView: View {
                     // jnl-feature: queue.move-waiting
                     Button(L10n.catalogueTitle("queue.move-waiting", fallback: "换个文件夹…")) { store.moveWaitingExports() }
                         .textControlSize(.small)
+                } else if store.isExportQueuePausedForSave && store.pendingExportCount == 0 {
+                    Text(L10n.catalogueTitle("studio.queueSavePending", fallback: "导出队列未保存，已完成的文件仍保留。请检查磁盘空间和写入权限后重试保存。"))
+                        .font(.callout)
+                        .foregroundStyle(.orange)
                 } else if store.isExportQueuePausedForSave {
                     Text("队列保存失败，已暂停。恢复可写后可继续导出。")
                         .font(.callout)

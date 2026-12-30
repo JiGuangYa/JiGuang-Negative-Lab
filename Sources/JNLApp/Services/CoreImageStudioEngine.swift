@@ -1,5 +1,6 @@
 import JNLStudio
 import AppKit
+@preconcurrency import ColorSync
 import ImageIO
 import UniformTypeIdentifiers
 import JNLCore
@@ -27,7 +28,7 @@ extension StudioImage {
 
 /// Each instance owns a separate render actor, just as the three queues
 /// (interactive preview, zoom and export) did before the store moved.
-struct CoreImageStudioEngine: StudioImageEngine {
+struct CoreImageStudioEngine: SequenceEngine {
     private let pipeline = ImagePipeline(text: CoreTextRasterizer())
 
     var typesetter: (any TextRasterizer)? { CoreTextRasterizer() }
@@ -48,6 +49,98 @@ struct CoreImageStudioEngine: StudioImageEngine {
             throw ImagePipelineError.renderFailed
         }
         return raster
+    }
+
+    /// macOS uses ColorSync for the proof transform. The source and output
+    /// profiles are the image's display space, with the printer profile in a
+    /// PCS-to-PCS stage. This keeps the transform identical to the reference
+    /// ColorSync sequence used by the feasibility proof.
+    func softProof(
+        _ image: StudioImage, profile: Data, intent: SoftProofIntent, gamutWarning: Bool
+    ) throws -> StudioImage {
+        let source = image.cgImage
+        guard let sourceSpace = source.colorSpace else { throw SoftProofError.transformUnavailable }
+        let sourceProfile: ColorSyncProfile?
+        if let icc = sourceSpace.copyICCData() {
+            sourceProfile = ColorSyncProfileCreate(icc, nil)?.takeRetainedValue()
+        } else {
+            let sourceName: CFString = sourceSpace.name == CGColorSpace.displayP3
+                ? kColorSyncDisplayP3Profile!.takeUnretainedValue() : kColorSyncSRGBProfile!.takeUnretainedValue()
+            sourceProfile = ColorSyncProfileCreateWithName(sourceName)?.takeRetainedValue()
+        }
+        guard let sourceProfile,
+              let proofProfile = ColorSyncProfileCreate(profile as CFData, nil)?.takeRetainedValue()
+        else { throw SoftProofError.transformUnavailable }
+        let intentKey: CFString = switch intent {
+        case .perceptual: kColorSyncRenderingIntentPerceptual!.takeUnretainedValue()
+        case .relativeColorimetric: kColorSyncRenderingIntentRelative!.takeUnretainedValue()
+        case .saturation: kColorSyncRenderingIntentSaturation!.takeUnretainedValue()
+        case .absoluteColorimetric: kColorSyncRenderingIntentAbsolute!.takeUnretainedValue()
+        }
+        let profileKey = kColorSyncProfile!.takeUnretainedValue()
+        let intentProperty = kColorSyncRenderingIntent!.takeUnretainedValue()
+        let tagKey = kColorSyncTransformTag!.takeUnretainedValue()
+        let relativeIntent = kColorSyncRenderingIntentRelative!.takeUnretainedValue()
+        func stage(_ profile: ColorSyncProfile, _ tag: CFString, _ intent: CFString) -> [CFString: Any] {
+            [profileKey: profile, intentProperty: intent, tagKey: tag]
+        }
+        let deviceToPCS = kColorSyncTransformDeviceToPCS!.takeUnretainedValue()
+        let pcsToPCS = kColorSyncTransformPCSToPCS!.takeUnretainedValue()
+        let pcsToDevice = kColorSyncTransformPCSToDevice!.takeUnretainedValue()
+        guard let transform = ColorSyncTransformCreate(
+            [stage(sourceProfile, deviceToPCS, relativeIntent), stage(proofProfile, pcsToPCS, intentKey),
+             stage(sourceProfile, pcsToDevice, relativeIntent)] as CFArray,
+            nil
+        )?.takeRetainedValue() else { throw SoftProofError.transformUnavailable }
+
+        let width = source.width, height = source.height
+        var input = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(data: &input, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: sourceSpace,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            throw SoftProofError.transformUnavailable
+        }
+        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var output = [UInt8](repeating: 0, count: input.count)
+        let layout = ColorSyncDataLayout(kColorSyncAlphaNoneSkipLast.rawValue)
+        guard input.withUnsafeBytes({ src in
+            output.withUnsafeMutableBytes { dst in
+                ColorSyncTransformConvert(transform, width, height, dst.baseAddress,
+                                          kColorSync8BitInteger, layout, width * 4,
+                                          src.baseAddress, kColorSync8BitInteger, layout, width * 4, nil)
+            }
+        }) else { throw SoftProofError.transformUnavailable }
+
+        if gamutWarning {
+            let gamutTag = kColorSyncTransformGamutCheck!.takeUnretainedValue()
+            guard let gamut = ColorSyncTransformCreate(
+                [stage(sourceProfile, deviceToPCS, relativeIntent), stage(proofProfile, gamutTag, intentKey)] as CFArray,
+                nil
+            )?.takeRetainedValue() else { throw SoftProofError.transformUnavailable }
+            var mask = [UInt8](repeating: 0, count: width * height)
+            let maskLayout = ColorSyncDataLayout(kColorSyncAlphaNone.rawValue)
+            let ok = input.withUnsafeBytes { src in
+                mask.withUnsafeMutableBytes { dst in
+                    ColorSyncTransformConvert(gamut, width, height, dst.baseAddress,
+                                              kColorSync8BitInteger, maskLayout, width,
+                                              src.baseAddress, kColorSync8BitInteger, layout, width * 4, nil)
+                }
+            }
+            guard ok else { throw SoftProofError.transformUnavailable }
+            for index in 0..<(width * height) where mask[index] != 0 {
+                let offset = index * 4
+                output[offset] = 255
+                output[offset + 1] = min(output[offset + 1], 64)
+                output[offset + 2] = min(output[offset + 2], 64)
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(output) as CFData),
+              let rendered = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                                     bytesPerRow: width * 4, space: sourceSpace,
+                                     bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                     provider: provider, decode: nil, shouldInterpolate: false,
+                                     intent: .defaultIntent) else { throw SoftProofError.transformUnavailable }
+        return StudioImage(rendered)
     }
 
     func image(_ raster: PrintRaster) throws -> StudioImage { StudioImage(try cgImage(raster)) }
@@ -78,9 +171,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
     }
 
     func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+        for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
+        progress: @Sendable (Double) -> Void
     ) async throws -> FilmEdgeDetector.SourceMeasurement {
-        try await pipeline.measureFilmEdgeSource(for: asset, aperture: aperture, minimumLongEdge: minimumLongEdge)
+        try await pipeline.measureFilmEdgeSource(for: asset, aperture: aperture, format: format, progress: progress)
     }
 
     func thumbnail(
@@ -278,6 +372,44 @@ struct CoreImageStudioEngine: StudioImageEngine {
         )
     }
 
+    func sequenceFrame(_ input: SequenceInput, recipe: ExportRecipe) async throws -> SequencePixels {
+        try await pipeline.sequenceFrame(input, recipe: recipe)
+    }
+
+    func sequenceColor(_ srgb: RGBValue, in space: ExportColorSpace) throws -> RGBValue {
+        guard let profile = CGColorSpace(iccData: ICCProfile.data(for: space) as CFData),
+              let color = CGColor(srgbRed: srgb.red, green: srgb.green, blue: srgb.blue, alpha: 1)
+                .converted(to: profile, intent: .relativeColorimetric, options: nil)?.components,
+              color.count >= 3 else { throw ImagePipelineError.renderFailed }
+        return RGBValue(red: color[0], green: color[1], blue: color[2])
+    }
+
+    func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) async throws {
+        try await pipeline.writeSequence(pixels, to: file, recipe: recipe)
+    }
+
+    func readExportProof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, StudioImage) {
+        try autoreleasepool {
+            let options = [kCGImageSourceShouldCache: false] as CFDictionary
+            guard let source = CGImageSourceCreateWithData(jpeg as CFData, options),
+                  CGImageSourceGetType(source) == UTType.jpeg.identifier as CFString,
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, options) else { throw ExportProofFailure.failed }
+            let crop = try ExportProofCrop(width: image.width, height: image.height, x: x, y: y)
+            let region = CGRect(x: crop.left, y: crop.top, width: crop.width, height: crop.height)
+            // Force the decode here. A lazy subimage would keep the whole
+            // JPEG around and could still need to decode it on the UI thread.
+            guard let tile = image.cropping(to: region),
+                  let bitmap = CGContext(data: nil, width: crop.width, height: crop.height, bitsPerComponent: 8,
+                    bytesPerRow: crop.width * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw ExportProofFailure.failed }
+            bitmap.interpolationQuality = .none
+            bitmap.draw(tile, in: CGRect(origin: .zero, size: region.size))
+            guard CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+                  let detail = bitmap.makeImage() else { throw ExportProofFailure.failed }
+            return (crop, StudioImage(detail))
+        }
+    }
+
     func suggestHealSource(
         for asset: FilmAsset,
         spot: HealSpot,
@@ -307,6 +439,14 @@ struct CoreImageStudioEngine: StudioImageEngine {
 
     func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot {
         try await pipeline.stitchShot(for: asset, flatFieldProfile: flatFieldProfile, in: file)
+    }
+
+    func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> ExposureBracketShot {
+        try await pipeline.exposureBracketShot(for: asset, flatFieldProfile: flatFieldProfile, in: file)
+    }
+
+    func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> SameViewPlane {
+        try await pipeline.lightPlane(for: asset, channel: channel, flatFieldProfile: flatFieldProfile, in: file)
     }
 
     func mayHaveInfraredChannel(_ asset: FilmAsset) async -> Bool {

@@ -21,7 +21,7 @@ package extension LibraryStore {
         }
         let previous = rolls[index].resolvedRAWOrientationPolicy
         guard !refuseLocked(rolls[index].assets.filter { $0.defaultOrientation(for: previous) != $0.defaultOrientation(for: policy) }) else { return }
-        guard registerUndo("更改本卷 RAW 方向", remembersRAWPolicy: true) else { return }
+        guard registerUndo(.init(.rawPolicy), remembersRAWPolicy: true) else { return }
         let active = selectedAssetRoll?.id == rollID && selectedAsset?.rawSourceOrientation == .sensor
             && selectedAsset?.rawEXIFOrientation != 1
         rolls[index].setRAWOrientationPolicy(policy)
@@ -60,7 +60,7 @@ package extension LibraryStore {
             rollNotes: field == nil || field == .rollNotes ? rollNotes : roll.rollNotes
         )
         guard updated != roll.archive, libraryWriter.canWrite(),
-              registerUndo(L10n.catalogueTitle("studio.editRollArchive", fallback: "编辑胶卷拍摄档案")) else { return }
+              registerUndo(.init("studio.editRollArchive", fallback: "编辑胶卷拍摄档案")) else { return }
         rolls[index].archive = updated
         saveLibrary()
         statusNotice = StudioMessage("studio.rollArchive", L10n.catalogueTitle("studio.rollArchive", fallback: "已更新胶卷拍摄档案"))
@@ -82,7 +82,7 @@ package extension LibraryStore {
         let selected = effectiveSelectionIDs, ids = changeable(selected, orSay: true)
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
-        guard registerUndo("应用胶片型号建议", changing: ids) else { return }
+        guard registerUndo(.init(.recommend), changing: ids) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 let currentLookID = asset.adjustments.colorLookID
@@ -105,7 +105,7 @@ package extension LibraryStore {
         guard !ids.isEmpty else { return }
         let next = neighbour(ofRemoved: Set(ids))
 
-        guard registerUndo("移到回收站") else { return }
+        guard registerUndo(.init(.trash)) else { return }
         // One moment for all: they are found together again.
         let now = Date.now
         for id in ids {
@@ -122,7 +122,7 @@ package extension LibraryStore {
         guard !ids.isEmpty else { return }
         let next = neighbour(ofRemoved: Set(ids))
 
-        guard registerUndo("从回收站恢复") else { return }
+        guard registerUndo(.init(.restore)) else { return }
         let back = takeFromTrash(Set(ids))
         saveLibrary()
         refreshCollectionSelection(completionMessage: StudioMessage("studio.restored", "已恢复 %@ 张", ids.count) + Self.returned(back), selecting: next)
@@ -166,7 +166,7 @@ package extension LibraryStore {
         guard !returning.isEmpty else { return }
         let ids = Set(returning.flatMap { roll in roll.assets.filter { $0.trashedAt == roll.removedAt }.map(\.id) })
         let next = neighbour(ofRemoved: ids)
-        guard registerUndo(L10n.catalogueTitle("command.restoreRoll", fallback: "恢复胶卷")) else { return }
+        guard registerUndo(.init("command.restoreRoll", fallback: "恢复胶卷")) else { return }
         takeFromTrash(ids)
         // Also a roll whose photos had all been in the trash before it.
         for index in rolls.indices where returning.contains(where: { $0.id == rolls[index].id }) { rolls[index].removedAt = nil }
@@ -181,7 +181,9 @@ package extension LibraryStore {
     internal func photosInTrash(of files: Set<URL>) async -> Set<UUID> {
         let trashed = allAssets.filter { $0.trashedAt != nil }
         let urls = trashed.map(\.url), wanted = Array(files)
-        let found = await Task.detached(priority: .userInitiated) { ImportDuplicates.find(in: urls, originals: wanted) }.value
+        let lookup = Task.detached(priority: .userInitiated) { ImportDuplicates.find(in: urls, originals: wanted) }
+        let found = await withTaskCancellationHandler { await lookup.value } onCancel: { lookup.cancel() }
+        guard !Task.isCancelled else { return [] }
         let photos = trashed.filter { found.contains($0.url) }
         let last = Dictionary(photos.map { ($0.url, $0.trashedAt!) }, uniquingKeysWith: max)
         return Set(photos.filter { last[$0.url]!.timeIntervalSince($0.trashedAt!) < 5 && asset(withID: $0.id)?.trashedAt != nil }.map(\.id))
@@ -191,7 +193,7 @@ package extension LibraryStore {
     internal func restoreDuplicates(_ ids: Set<UUID>) async {
         guard let first = sorted(allAssets.filter { ids.contains($0.id) }).first, let place = location(of: first.id) else { return }
         let home = rolls[place.roll].id
-        guard registerUndo("从回收站恢复") else { return }
+        guard registerUndo(.init(.restore)) else { return }
         let back = takeFromTrash(ids)
         saveLibrary()
         let notice = StudioMessage("studio.restored", "已恢复 %@ 张", ids.count) + Self.returned(back)
@@ -215,7 +217,7 @@ package extension LibraryStore {
             guard let self, input != nil else { return }
 
             let removedIDs = Set(allAssets.filter { $0.trashedAt != nil }.map(\.id))
-            guard registerUndo("清空回收站") else { return }
+            guard registerUndo(.init(.empty)) else { return }
             for rollIndex in rolls.indices {
                 rolls[rollIndex].assets.removeAll { removedIDs.contains($0.id) }
             }
@@ -249,7 +251,7 @@ package extension LibraryStore {
                 alert = StudioMessage("studio.emptyName", "胶卷名称不能为空。")
                 return
             }
-            guard registerUndo("重命名胶卷") else { return }
+            guard registerUndo(.init("studio.renameRoll", fallback: "重命名胶卷", subject: name)) else { return }
             rolls[index].name = name
             saveLibrary()
             statusNotice = StudioMessage("studio.renamed", "胶卷已重命名为 %@", name)
@@ -283,8 +285,8 @@ package extension LibraryStore {
         let successor = (active.dropFirst(place + 1).first ?? active.prefix(place).last)?.id
         let ids = Set(roll.assets.map(\.id))
         let next = neighbour(ofRemoved: ids)
-        guard registerUndo("移除胶卷") else { return }
-        removalStep = editPosition
+        guard registerUndo(.init(.removeRoll, subject: roll.name)) else { return }
+        removalStep = editHistory.last?.id
         let notice: StudioMessage
         if roll.assets.isEmpty {
             rolls.remove(at: index)

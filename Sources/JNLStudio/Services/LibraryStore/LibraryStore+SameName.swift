@@ -21,18 +21,27 @@ package extension LibraryStore {
             numbers[root, default: 0] += 1
             let outputs = [(recipe: recipe, folder: root)]
                 + plans.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: root)) }
-            let size = exportedPixelSize(asset)
-            return outputs.filter { !$0.recipe.isFlatMaster || asset.canExportMaster }.map { settings, folder in
+            let finishedSize = exportedPixelSize(asset)
+            return outputs.enumerated().filter { !$0.element.recipe.isNegativeMaster || asset.canExportMaster }.map { index, output in
+                let (settings, folder) = output
+                let size = settings.isLinearDNG ? negativePixelSize(asset) : finishedSize
                 let recipe = settings.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: colorLook(for: asset) != nil)
                 return (asset, recipe, ExportRequest(
                     photo: asset.id, folder: folder,
                     baseName: exportBaseName(for: asset, sequence: sequences?[asset.id] ?? numbers[root] ?? 1, date: date, recipe: recipe) + recipe.filenameSuffix,
                     pathExtension: recipe.fileExtension,
                     estimatedBytes: size.map { recipe.estimatedBytes(width: $0.width, height: $0.height) },
-                    grayscale: settings.grayscale == true ? recipe.grayscale == true : nil
+                    grayscale: settings.grayscale == true ? recipe.grayscale == true : nil,
+                    mainOutput: index == 0, pictureSize: size
                 ))
             }
         }
+    }
+
+    private func negativePixelSize(_ asset: FilmAsset) -> (width: Double, height: Double)? {
+        var bare = asset
+        bare.adjustments = asset.adjustments.forLinearNegative
+        return exportedPixelSize(bare)
     }
 
     /// The whole developed photo. nil as long as the scan was not read.
@@ -58,7 +67,9 @@ package extension LibraryStore {
 
     private var originalFiles: [URL] {
         // Also those in the trash, and those a waiting job still reads.
-        Array(Set(rolls.flatMap(\.assets).map(\.url) + exportJobs.map(\.asset.url)))
+        Array(Set(rolls.flatMap(\.assets).map(\.url) + exportJobs.flatMap {
+            $0.sequence?.sources.map(\.asset.url) ?? [$0.asset.url]
+        }))
     }
 
     internal var knownExports: [(url: URL, photo: UUID)] {
@@ -69,26 +80,64 @@ package extension LibraryStore {
     /// Counts what the panel would do, shortly after its last change.
     func checkExport(recipe: ExportRecipe? = nil, folder: URL? = nil) {
         exportCheckTask?.cancel()
+        exportProjection = nil
         guard isShowingExportSetup, let folder = folder ?? exportDestinationFolder else {
             exportPreflight = nil
             return
         }
+        // Older bridge clients can preview a folder without changing the
+        // saved location. A new recipe must keep checking the same directory.
+        let destination: ExportDestination
+        if let checked = checkedExportDestination, checked.folder.path == folder.path {
+            destination = checked
+        } else if let current = exportDestination, current.folder.path == folder.path {
+            destination = current
+            isProposedExportFolder = false
+        } else {
+            destination = ExportDestination(folder: folder, directory: try? ExportDirectory(folder))
+            isProposedExportFolder = true
+            exportPreflight = nil
+        }
+        checkedExportDestination = destination
         let recipe = recipe ?? exportRecipe
+        if exportProofRecipe != nil, exportProofRecipe != recipe.normalized { cancelExportProof() }
         exportCheckTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
             guard let self, !Task.isCancelled, isShowingExportSetup else { return }
             let requests = exportRequests(recipe: recipe, folder: folder, date: .now).map(\.request)
             let targets = exportTargets(exportSameName), freeSpace = exportFreeSpace
-            let check = Task.detached(priority: .userInitiated) {
+            let check = Task.detached(priority: .userInitiated) { () throws -> (ExportDestination, ExportPreflight, ExportProjection?) in
+                let verified = try destination.checked()
                 var targets = targets
-                return targets.preflight(requests, freeBytes: freeSpace(folder))
+                let free = freeSpace(folder)
+                try verified.directory?.check(folder)
+                var projection = requests.first.flatMap { first in
+                    recipe.normalized.format == .jpeg ? ExportProjection(
+                        recipe: recipe.normalized, sampleID: first.photo, sampleGray: first.grayscale == true
+                    ) : nil
+                }
+                let result = targets.preflight(requests, freeBytes: free) { projection?.include($0) }
+                try verified.directory?.check(folder)
+                return (verified, result, projection)
             }
-            var result = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
-            guard !Task.isCancelled, isShowingExportSetup else { return }
+            let answer = await withTaskCancellationHandler { await check.result } onCancel: { check.cancel() }
+            guard !Task.isCancelled, isShowingExportSetup, checkedExportDestination == destination else { return }
+            let verified: ExportDestination
+            var result: ExportPreflight
+            do { (verified, result, exportProjection) = try answer.get() }
+            catch {
+                exportPreflight = nil
+                exportSetupReason = ExportDestination.problem(error)
+                return
+            }
+            if verified != destination, exportDestination == destination { exportDestination = verified }
+            checkedExportDestination = verified
+            isProposedExportFolder = false
+            clearExportFolderProblem()
             let skipped = skippedMasterCount(for: recipe)
             result.skippedMasters = skipped > 0 ? skipped : nil
-            let printing = recipe.isFlatMaster ? exportDraftAssets.filter(\.canExportMaster) : exportDraftAssets
-            result.print = recipe.normalized.printCheck(printing.compactMap(exportedPixelSize))
+            let printing = recipe.isNegativeMaster ? exportDraftAssets.filter(\.canExportMaster) : exportDraftAssets
+            result.print = recipe.normalized.printCheck(printing.compactMap { recipe.isLinearDNG ? negativePixelSize($0) : exportedPixelSize($0) })
             if usesRollFolders, let sample = requests.dropFirst(exportPlans.active.count).first {
                 let relative = sample.folder.pathComponents.dropFirst(folder.pathComponents.count)
                 result.folderExample = (Array(relative) + [sample.baseName + "." + sample.pathExtension]).joined(separator: "/")
@@ -100,6 +149,9 @@ package extension LibraryStore {
     internal func endExportCheck() {
         exportCheckTask?.cancel()
         exportCheckTask = nil
+        exportProjection = nil
+        checkedExportDestination = nil
+        isProposedExportFolder = false
         exportPreflight = nil
     }
 

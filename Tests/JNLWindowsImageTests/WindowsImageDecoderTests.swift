@@ -18,7 +18,9 @@ struct WindowsImageDecoderTests {
         ])
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("jnl-wic-\(UUID().uuidString).bmp")
-        try fixture.write(to: url, options: .atomic)
+        // No other reader sees this fresh fixture until the write completes.
+        // Avoid a staging rename that can fail with ERROR_SHARING_VIOLATION.
+        try fixture.write(to: url, options: .withoutOverwriting)
         defer { try? FileManager.default.removeItem(at: url) }
 
         let image = try WindowsImageDecoder.decode(url: url)

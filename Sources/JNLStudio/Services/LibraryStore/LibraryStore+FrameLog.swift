@@ -9,6 +9,8 @@ package struct FrameLogSession: Equatable, Sendable {
     /// Answers the last action. Other notices stay behind the panel.
     package fileprivate(set) var notice: StudioMessage?
     package fileprivate(set) var isWarning = false
+    package fileprivate(set) var preview: FrameImportPreview?
+    package fileprivate(set) var isReading = false
 }
 
 /// One exposure with the texts of its notes, in the order of `FrameRecordField`.
@@ -92,6 +94,7 @@ package extension LibraryStore {
     func showFrameLog(ofRoll id: UUID? = nil) {
         guard canShowFrameLog(ofRoll: id), let roll = id ?? rollInView?.id else { return }
         finishSpatialEditing(silent: true)
+        cancelFrameImport()
         frameLog = FrameLogSession(rollID: roll, numbering: FrameNumbering())
         // Continue the numbers the roll has.
         if let first = frameLogRows.first?.values.first.flatMap(FrameRecord.order), first >= 0 {
@@ -100,7 +103,10 @@ package extension LibraryStore {
         }
     }
 
-    func endFrameLog() { frameLog = nil }
+    func endFrameLog() {
+        cancelFrameImport()
+        frameLog = nil
+    }
 
     /// One representative of every exposure, in the order of the roll.
     private func exposures(of rollID: UUID) -> [FilmAsset] {
@@ -129,7 +135,11 @@ package extension LibraryStore {
             report(StudioMessage("record.unreadable", "看不懂“%@”，已保留原来的%@", shown, field.title, keys: ["1": "record." + field.rawValue]), isWarning: true)
             return false
         }
-        change(ids) { $0.copy(field, from: parsed) }
+        change(ids) { record in
+            // Recommitting an unchanged private place must not publish it.
+            if field == .place, record.trackPlace != nil, record.text(.place) == parsed.text(.place) { return }
+            record.copy(field, from: parsed)
+        }
         return true
     }
 
@@ -201,13 +211,13 @@ package extension LibraryStore {
 
     /// Returns how many exposures changed.
     @discardableResult
-    private func save(_ records: [UUID: FrameRecord], notice: StudioMessage? = nil) -> Int {
+    private func save(_ records: [UUID: FrameRecord], notice: StudioMessage? = nil, eligible: Set<UUID>? = nil) -> Int {
         func stored(_ record: FrameRecord) -> FrameRecord? { record.isEmpty ? nil : record }
         let affected = allAssets.filter { asset in
-            records[asset.familyID].map { stored($0) != asset.record } == true
+            (eligible?.contains(asset.id) ?? true) && records[asset.familyID].map { stored($0) != asset.record } == true
         }
         guard canEditRecords, !affected.isEmpty, libraryWriter.canWrite(),
-              registerUndo(L10n.catalogueTitle("record.edit", fallback: "编辑拍摄记录")) else {
+              registerUndo(.init("record.edit", fallback: "编辑拍摄记录")) else {
             if let notice { report(notice) }
             return 0
         }
@@ -229,55 +239,143 @@ package extension LibraryStore {
         }
     }
 
-    // MARK: Tables from other apps
+    // MARK: Shooting notes and local tracks
 
     func importFrameLog() {
-        guard frameLog != nil, canEditRecords, let url = platform.choose(.importFrameLog).first else { return }
+        guard frameLog != nil, canEditRecords else { return }
+        let urls = platform.choose(.importFrameLog)
+        guard !urls.isEmpty else { return }
+        guard urls.count == 1 else { return dropFrameLog(urls) }
+        importFrameLog(from: urls[0])
+    }
+
+    func dropFrameLog(_ urls: [URL]) {
+        guard urls.count == 1, let url = urls.first, FrameLog.importExtensions.contains(url.pathExtension.lowercased()) else {
+            return report(StudioMessage("record.drop", "请拖入一个 CSV、TSV、TXT 或 GPX 文件。"), isWarning: true)
+        }
         importFrameLog(from: url)
     }
 
-    /// Rows find their frame by its number. Rows without one follow the order
-    /// of the film.
+    /// The roll table acts on the whole roll unless the photographer made
+    /// a multi-selection. One exposure and its virtual copies share notes.
+    private func importFrames() -> [FrameImport.Frame] {
+        guard let frameLog, let roll = activeRoll(frameLog.rollID) else { return [] }
+        let ids = effectiveSelectionIDs
+        return roll.assets.compactMap { asset in
+            guard asset.trashedAt == nil else { return nil }
+            return .init(id: asset.id, family: asset.familyID, filename: asset.filename, url: asset.url,
+                         locked: asset.isLocked == true, record: asset.record ?? FrameRecord(),
+                         selected: ids.count <= 1 || ids.contains(asset.id))
+        }
+    }
+
     func importFrameLog(from url: URL) {
-        guard let frameLog else { return }
-        let log: FrameLog
-        do {
-            log = try FrameLog(text: Self.tableText(url))
-        } catch FrameLog.Failure.noColumns {
-            return report(StudioMessage("record.noColumns", "表格里没有找到光圈、快门、日期等列。第一行需要写列名。"), isWarning: true)
-        } catch FrameLog.Failure.noRows {
-            return report(StudioMessage("record.noRows", "表格里没有拍摄记录"), isWarning: true)
-        } catch {
-            return report(StudioMessage("record.importFailed", "无法读取表格：") + .failure(error), isWarning: true)
+        guard frameLog != nil, canEditRecords, frameImport == nil, frameImportTask == nil else { return }
+        let frames = importFrames()
+        guard !frames.isEmpty else { return }
+        frameLog?.notice = nil
+        let isTrack = url.pathExtension.lowercased() == "gpx"
+        // Small spreadsheets retain the synchronous command used by scripts.
+        // XML and larger files can be cancelled while being read and parsed.
+        if !isTrack, FrameImport.File.isLocal(url), let size = SourceFileRevision(url)?.size, size < 64 * 1024 {
+            do { receiveFrameImport(try Self.readFrameImport(url, frames: frames, isTrack: false)) }
+            catch { importFailure(error) }
+            return
         }
-        let frames = exposures(of: frameLog.rollID)
-        var byNumber = [String: FilmAsset]()
-        for (index, asset) in frames.enumerated() {
-            let number = asset.record?.number ?? String(index + 1)
-            if byNumber[number] == nil { byNumber[number] = asset }
-        }
-        var records = [UUID: FrameRecord](), unmatched = 0
-        for (index, row) in log.records.enumerated() {
-            let asset = row.number.map { byNumber[$0] } ?? (index < frames.count ? frames[index] : nil)
-            guard let asset else {
-                unmatched += 1
-                continue
+        frameLog?.isReading = true
+        frameImportTask = Task { [weak self] in
+            let work = Task.detached(priority: .userInitiated) {
+                try Self.readFrameImport(url, frames: frames, isTrack: isTrack)
             }
-            var record = records[asset.familyID] ?? asset.record ?? FrameRecord()
-            record.merge(row)
-            records[asset.familyID] = record
+            let result = await withTaskCancellationHandler { await work.result } onCancel: { work.cancel() }
+            guard let self, !Task.isCancelled else { return }
+            frameImportTask = nil
+            frameLog?.isReading = false
+            do { receiveFrameImport(try result.get()) }
+            catch { importFailure(error) }
         }
-        var notice = StudioMessage("record.imported", "已读入 %@ 格的拍摄记录", records.count)
-        if unmatched > 0 { notice += StudioMessage("record.unmatched", "，%@ 行在本卷找不到对应的帧号", unmatched) }
-        if log.unreadable > 0 { notice += StudioMessage("record.skipped", "，%@ 个格子看不懂，已跳过", log.unreadable) }
-        save(records, notice: notice)
-        self.frameLog?.isWarning = unmatched > 0 || log.unreadable > 0
+    }
+
+    private nonisolated static func readFrameImport(_ url: URL, frames: [FrameImport.Frame], isTrack: Bool) throws -> FrameImport {
+        let file = try FrameImport.File(url)
+        if isTrack {
+            return try FrameImport(file: file, frames: frames, track: GPXTrack(data: file.data))
+        }
+        return try FrameImport(file: file, frames: frames, table: FrameLog(text: tableText(file.data)))
+    }
+
+    private func importFailure(_ error: Error) {
+        switch error {
+        case FrameLog.Failure.noColumns:
+            report(StudioMessage("record.noColumns", "表格里没有找到光圈、快门、日期等列。第一行需要写列名。"), isWarning: true)
+        case FrameLog.Failure.noRows:
+            report(StudioMessage("record.noRows", "表格里没有拍摄记录"), isWarning: true)
+        case GPXTrack.Failure.limit, FrameLog.Failure.tooLarge:
+            report(StudioMessage("record.limit", "文件过大或过于复杂。请拆分为不超过 8 MB、5 万条记录的小文件。"), isWarning: true)
+        default:
+            report(StudioMessage("record.invalidFile", "无法读取文件。请选择本地表格或完整的 UTF-8 GPX 1.0 或 1.1 文件。"), isWarning: true)
+        }
+    }
+
+    private func receiveFrameImport(_ input: FrameImport) {
+        guard canEditRecords, input.frames == importFrames() else { return staleFrameImport() }
+        var draft = input
+        let preview = draft.preview()
+        frameImport = draft
+        frameLog?.preview = preview
+        // Keep the established one-step import for non-conflicting tables.
+        if draft.table != nil, preview.locked + preview.ambiguous + preview.excluded == 0,
+           !preview.matches.contains(where: { $0.changes.contains(where: { !$0.before.isEmpty }) }) {
+            applyFrameImport(preview.id)
+        }
+    }
+
+    func reviewFrameImport(offset: Int? = nil, overwrite: Bool? = nil, toggle: UUID? = nil) {
+        guard var draft = frameImport, let preview = frameLog?.preview else { return }
+        if let offset {
+            guard draft.track != nil, GPXTrack.offsets.contains(offset) else { return }
+            draft.offset = offset
+            // A different point needs fresh consent to replace a place.
+            draft.overwrite = false
+        }
+        if let overwrite { draft.overwrite = overwrite }
+        if let toggle, preview.matches.contains(where: { $0.id == toggle && $0.enabled }) {
+            if !draft.leftOut.insert(toggle).inserted { draft.leftOut.remove(toggle) }
+        }
+        frameLog?.preview = draft.preview()
+        frameImport = draft
+    }
+
+    func cancelFrameImport() {
+        frameImportTask?.cancel()
+        frameImportTask = nil
+        frameImport = nil
+        frameLog?.preview = nil
+        frameLog?.isReading = false
+    }
+
+    private func staleFrameImport() {
+        cancelFrameImport()
+        report(StudioMessage("record.stale", "文件、所选照片或拍摄记录已更改。请重新导入并核对。"), isWarning: true)
+    }
+
+    func applyFrameImport(_ id: UUID) {
+        guard let draft = frameImport, let preview = frameLog?.preview, preview.id == id else { return }
+        guard canEditRecords, libraryWriter.canWrite(), draft.frames == importFrames(),
+              draft.file.isCurrent else { return staleFrameImport() }
+        cancelFrameImport()
+        var notice = StudioMessage("record.imported", "已读入 %@ 格的拍摄记录", preview.changed)
+        if draft.table != nil {
+            if preview.unmatched > 0 { notice += StudioMessage("record.unmatched", "，%@ 行在本卷找不到对应的帧号", preview.unmatched) }
+            if preview.invalid > 0 { notice += StudioMessage("record.skipped", "，%@ 个格子看不懂，已跳过", preview.invalid) }
+        }
+        let count = save(draft.records, notice: notice, eligible: Set(draft.frames.map(\.id)))
+        guard count == preview.changed else { return staleFrameImport() }
+        frameLog?.isWarning = preview.unmatched + preview.invalid + preview.ambiguous + preview.locked > 0
     }
 
     /// Spreadsheets also write UTF-16, and Chinese ones GB 18030.
-    private static func tableText(_ url: URL) throws -> String {
-        let data = try Data(contentsOf: url)
-        guard data.count <= 8 << 20 else { throw CocoaError(.fileReadTooLarge) }
+    private nonisolated static func tableText(_ data: Data) throws -> String {
         if data.starts(with: [0xff, 0xfe]) || data.starts(with: [0xfe, 0xff]), let text = String(data: data, encoding: .utf16) { return text }
         if let text = String(data: data, encoding: .utf8) { return text }
         #if canImport(Darwin)
@@ -302,10 +400,14 @@ package extension LibraryStore {
         let titles = FrameRecordField.allCases.map(\.title) + [L10n.catalogueTitle("record.file", fallback: "文件名")]
         // The table can be read again, so every frame needs its number.
         let table = rows.map { row in
-            [row.values[0].isEmpty ? String(row.position) : row.values[0]] + row.values.dropFirst() + [row.filename]
+            var values = row.values
+            if values[0].isEmpty { values[0] = String(row.position) }
+            if let place = FrameRecordField.allCases.firstIndex(of: .place) { values[place] = asset(withID: row.id)?.record?.place ?? "" }
+            return values + [row.filename]
         }
         do {
-            try Data(FrameLog.table(titles: titles, rows: table).utf8).write(to: url, options: .atomic)
+            let options: Data.WritingOptions = FileManager.default.fileExists(atPath: url.path) ? .atomic : .withoutOverwriting
+            try Data(FrameLog.table(titles: titles, rows: table).utf8).write(to: url, options: options)
             report(StudioMessage("record.exported", "已导出 %@", url.lastPathComponent))
         } catch {
             report(StudioMessage("record.exportFailed", "无法写入表格：") + .failure(error), isWarning: true)

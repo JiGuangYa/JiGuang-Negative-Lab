@@ -41,6 +41,7 @@ final class TestPlatform: StudioPlatformServices {
     var displays: [ConnectedDisplay] = []
     var displaysChanged: (@MainActor @Sendable () -> Void)?
     var secondDisplay: String?
+    var videoEncoder: (any StudioVideoEncoder)?
     func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void) { displaysChanged = changed }
     func showSecondDisplay(on id: String?) { secondDisplay = id }
 
@@ -116,6 +117,37 @@ final class TestPlatform: StudioPlatformServices {
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) { self.refresh = refresh }
 }
 
+/// Keep input time far from the system clock so mixing them is observable.
+@MainActor
+final class TestInputClock {
+    private var instant = ContinuousClock.now + .seconds(3_600)
+    init(_ store: LibraryStore) { store.inputTime = { self.instant } }
+    func advance(_ duration: Duration) { instant += duration }
+}
+
+/// Hold a fake renderer at the same boundary where the native diagnostics
+/// interrupt Core Image. Resuming a cancelled task is intentional because
+/// late results must still be rejected by the store.
+@MainActor
+final class RenderPause {
+    var isWaiting: Bool { continuation != nil }
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var released = false
+    private(set) var wasCancelled = false
+
+    func pause() async {
+        guard !released, continuation == nil else { return }
+        await withCheckedContinuation { continuation = $0 }
+        wasCancelled = Task.isCancelled
+    }
+
+    func resume() {
+        released = true
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
 /// Small deterministic frames exercise store ordering and geometry without a
 /// native decoder. Pixel quality is covered by the real pipeline diagnostics.
 actor TestEngine: StudioImageEngine {
@@ -150,8 +182,10 @@ actor TestEngine: StudioImageEngine {
     func record(edge: FilmEdgeSourceSnapshot, forFile name: String) { edges[name] = edge }
     @TaskLocal static var beforeEdge: (@MainActor @Sendable () async -> Void)?
     func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+        for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
+        progress: @Sendable (Double) -> Void
     ) async throws -> FilmEdgeDetector.SourceMeasurement {
+        progress(0.6)
         await Self.beforeEdge?()
         guard let edge = edges[asset.sourceFilename] else { throw FilmEdgeDetector.SourceFailure.noWholeHolesOnBothSides }
         return .init(snapshot: edge, reliable: edge.frameContour != nil)
@@ -163,6 +197,7 @@ actor TestEngine: StudioImageEngine {
     /// What a camera saw, for joining shots: linear sRGB per pixel.
     private var shots: [String: @Sendable (Int, Int) -> SIMD3<Float>] = [:]
     private(set) var shotFlatFields: [UUID?] = []
+    @TaskLocal static var beforeBracketShot: (@MainActor @Sendable (FilmAsset) async -> Void)?
     func record(shot: @escaping @Sendable (Int, Int) -> SIMD3<Float>, forFile name: String) { shots[name] = shot }
     func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot {
         guard let shot = shots[asset.url.lastPathComponent] else { throw StitchProblem.unreadable }
@@ -170,6 +205,18 @@ actor TestEngine: StudioImageEngine {
         let width = 240, height = 160
         let writer = try StitchShotWriter(width: width, height: height, file: file)
         var pixels: [Float] = []
+        for y in 0..<height { for x in 0..<width { let c = shot(x, y); pixels += [c.x, c.y, c.z, 1] } }
+        try pixels.withUnsafeBufferPointer { try writer.append($0) }
+        return try writer.finish()
+    }
+    func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> ExposureBracketShot {
+        await Self.beforeBracketShot?(asset)
+        guard let shot = shots[asset.url.lastPathComponent] else { throw ExposureBracketProblem.partial }
+        shotFlatFields.append(flatFieldProfile?.effectiveRenderRevision)
+        let width = 160, height = 128
+        let writer = try ExposureBracketShotWriter(width: width, height: height, file: file)
+        var pixels: [Float] = []
+        pixels.reserveCapacity(width * height * 4)
         for y in 0..<height { for x in 0..<width { let c = shot(x, y); pixels += [c.x, c.y, c.z, 1] } }
         try pixels.withUnsafeBufferPointer { try writer.append($0) }
         return try writer.finish()

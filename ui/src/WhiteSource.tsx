@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Warning16Regular } from '@fluentui/react-icons'
 import { upload } from './bridge/client'
 import { B, Sheet } from './design/Controls'
-import { t } from './i18n'
+import { t, toolSummary } from './i18n'
 import { client, command, useUI } from './store'
 import s from './WhiteSource.module.css'
 
@@ -24,7 +24,7 @@ export function WhiteSource() {
       onEnter={() => selected && send('apply')}
       footer={
         <>
-          <span className={'grow ' + s.dim} role="status">{session.summary}</span>
+          <span className={'grow ' + s.dim} role="status">{toolSummary(session)}</span>
           {current && <B data-feature="white.remove" onClick={() => send('remove')} />}
           <B label={t('cancel')} onClick={() => send('close')} />
           <B data-feature="white.apply" primary disabled={!selected} onClick={() => send('apply')} />

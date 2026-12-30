@@ -230,7 +230,7 @@ package extension LibraryStore {
     /// Panels that work on the selection.
     internal var hasOpenPanel: Bool {
         lightCheck != nil || retakes != nil || scanRigPanel != nil || isShowingExportSetup || isShowingSelectivePaste || filmStripSplitDraft != nil || contactSheet != nil || photoPrint != nil || webAlbum != nil
-            || level != nil || match != nil || recipe != nil || printMap != nil || frameLog != nil || albumDraft != nil || yearbook != nil || moveDraft != nil || stockDraft != nil || newPhotosDraft != nil
+            || level != nil || match != nil || recipe != nil || printMap != nil || frameLog != nil || albumDraft != nil || yearbook != nil || moveDraft != nil || stockDraft != nil || newPhotosDraft != nil || threeLightReview != nil || exposureBracketReview != nil
     }
 
     /// A former export folder can become a watch after the user moves

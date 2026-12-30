@@ -11,7 +11,7 @@ package extension LibraryStore {
     }
 
     func setMonochrome(_ enabled: Bool) {
-        updateMonochrome("黑白") { $0.isEnabled = enabled }
+        updateMonochrome(.init(.monochrome)) { $0.isEnabled = enabled }
     }
 
     func setMonochromeFilter(_ filter: MonochromeFilter) {
@@ -51,7 +51,7 @@ package extension LibraryStore {
     /// Settings that say nothing are not stored, so switching black and white
     /// on and off again leaves the photo exactly as it was.
     private func updateMonochrome(
-        _ actionName: String, coalescing key: String? = nil, _ change: (inout MonochromeSettings) -> Void
+        _ actionName: EditAction, coalescing key: String? = nil, _ change: (inout MonochromeSettings) -> Void
     ) {
         guard let selectedAssetID else { return }
         var settings = monochromeSettings

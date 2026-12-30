@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { click, feature, load } from './helpers'
+import { auditWithClock, click, feature, load, runWithFrames } from './helpers'
 
 const row = (page: Page, index: number) => page.locator('[data-preset]').nth(index)
 const overlay = (page: Page) => page.locator('canvas[data-preset-shown]')
@@ -12,27 +12,28 @@ async function shows(page: Page, index: number) {
 }
 
 test('pointing at a preset shows it and changes nothing', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   const start = await exposure(page), undo = await canUndo(page)
   await click(page, 'preset.choose')
   await expect(page.locator('[data-preset] canvas[data-ready]')).toHaveCount(5)
   await expect(overlay(page)).toHaveCount(0)
   // A menu floats above the landmarks of the page.
-  const { violations } = await new AxeBuilder({ page }).disableRules('region').analyze()
+  const { violations } = await auditWithClock(page, new AxeBuilder({ page }).disableRules('region'))
   expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
   await row(page, 2).hover()
-  await shows(page, 2)
+  await runWithFrames(page, shows(page, 2))
   await expect(page.locator('main [data-feature="preset.preview"]')).toContainText('预设预览')
   // Passing quickly over several shows only the last.
   await row(page, 1).hover()
   await row(page, 3).hover()
-  await shows(page, 3)
+  await runWithFrames(page, shows(page, 3))
   expect(await exposure(page)).toBe(start)
   expect(await canUndo(page)).toBe(undo)
   await page.mouse.move(300, 300)
   await expect(overlay(page)).toHaveCount(0)
   await row(page, 1).hover()
-  await shows(page, 1)
+  await runWithFrames(page, shows(page, 1))
+  await page.clock.resume()
   await page.keyboard.press('Escape')
   await expect(row(page, 0)).toHaveCount(0)
   await expect(overlay(page)).toHaveCount(0)
@@ -60,7 +61,7 @@ test('the arrow keys look and Enter applies in one step', async ({ page }) => {
 })
 
 test('the setting turns it off and the list still applies', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   await page.keyboard.press('Control+,')
   const setting = page.getByRole('dialog').locator('[data-feature="settings.preset-preview"]')
   const input = setting.locator('input').or(setting.and(page.locator('input')))
@@ -69,9 +70,14 @@ test('the setting turns it off and the list still applies', async ({ page }) => 
   await expect(input).not.toBeChecked()
   await page.keyboard.press('Escape')
   await click(page, 'preset.choose')
+  await expect(page.locator('[data-preset] canvas[data-ready]')).toHaveCount(5)
   await row(page, 2).hover()
-  await page.waitForTimeout(400)
+  await expect(row(page, 2)).toBeFocused()
+  await page.clock.runFor(400)
+  // An empty canvas alone could mean the worker hasn't replied yet.
+  expect(await page.evaluate(async (path) => (await import(path)).get().presetPreview, '/src/store.ts')).toBeUndefined()
   await expect(overlay(page)).toHaveCount(0)
+  await page.clock.resume()
   await row(page, 2).click()
   await expect(feature(page, 'inspector.preset-amount')).toBeVisible()
 })

@@ -275,8 +275,8 @@ final class LibraryStoreTests {
 
     private func waitUntil(
         _ label: String,
-        // A preview takes a build machine that runs every suite at once up to 20 s.
-        timeout: Duration = .seconds(60),
+        // Only stops a hang. A build machine that runs every suite at once can starve one test for over a minute.
+        timeout: Duration = .seconds(240),
         _ condition: @MainActor () -> Bool
     ) async throws {
         let clock = ContinuousClock()
@@ -888,16 +888,21 @@ final class LibraryStoreTests {
         try await waitUntil("对比原片前显影") {
             store.filmAnalysis != nil && !store.isRendering && store.previewImage != nil
         }
-        store.toggleOriginalPreview()
+        let original = RenderPause()
+        defer { original.resume() }
+        TestEngine.$beforePreview.withValue({ await original.pause() }) { store.toggleOriginalPreview() }
         var yields = 0
-        while !store.isRendering {
+        while !store.isRendering || !original.isWaiting {
             yields += 1
             try require(yields < 100_000, "对比原片的渲染未开始")
             await Task.yield()
         }
         // Same main-actor turn: the original render is still in flight.
+        let rendering = store.previewTask
         store.beginNeutralWhiteBalanceSampling()
         try require(!store.isShowingOriginal && store.spatialEditingMode == .neutralWhiteBalance, "区域白平衡应结束原片对比")
+        original.resume()
+        await rendering?.value
         try await waitUntil("离开对比后的显影预览", timeout: .seconds(5)) {
             !store.isRendering && store.filmAnalysis != nil && !store.renderedPreviewGeometry.isOriginal
         }
@@ -2210,8 +2215,13 @@ final class LibraryStoreTests {
         store.selectAllVisible()
         let clock = ContinuousClock()
         let start = clock.now
-        store.startBatchConversion()
-        try await waitUntil("批量保存检查点", timeout: .seconds(90)) {
+        // Leave the last frame in flight until the on-disk checkpoint is read.
+        let lastFrame = RenderPause()
+        defer { lastFrame.resume() }
+        TestEngine.$beforeThumbnail.withValue({ asset in
+            if store.batchState.waiting == [asset.id] { await lastFrame.pause() }
+        }) { store.startBatchConversion() }
+        try await waitUntil("批量保存检查点", timeout: .seconds(180)) {
             if !store.isBatchRunning { return true }
             guard clock.now - start >= .seconds(2) else { return false }
             return (try? savedAssets(in: folder).contains(where: \.isConverted)) == true
@@ -2221,6 +2231,7 @@ final class LibraryStoreTests {
         let failed = store.batchState.failed
         let elapsed = start.duration(to: clock.now)
         let persisted = try savedAssets(in: folder).filter(\.isConverted).count
+        lastFrame.resume()
         try await waitUntil("批量去色罩结束", timeout: .seconds(90)) { !store.isBatchRunning }
         try require(failed == 0, "批量渲染失败 \(failed)/\(completed) 张：\(store.showingError ?? "")")
         try require(completed > 0 && persisted > 0 && persisted <= completed,
@@ -3065,11 +3076,14 @@ final class LibraryStoreTests {
         store.resumeExportQueue()
         try await waitUntil("继续时仍然不可写") { store.isExportQueuePausedForSave }
         try checkAndRestore("开始任务")
-        store.resumeExportQueue()
+        let exporting = RenderPause()
+        defer { exporting.resume() }
+        TestEngine.$beforeExport.withValue({ await exporting.pause() }) { store.resumeExportQueue() }
         let running = try await runningExport(store)
         let disk = try queueOnDisk(folder)
         try require(disk.jobs == [running], "继续后应先保存正在导出的任务")
         try blockWrites()
+        exporting.resume()
         try await waitUntil("任务结束时写入失败") { store.exportJobs.first?.status.isFinished == true }
         let exported = try Data(contentsOf: running.destinationURL)
         let expected = try Data(contentsOf: running.asset.url)
@@ -3120,18 +3134,28 @@ final class LibraryStoreTests {
         // Start from another roll so the action's own selectRoll is what
         // the loops below observe.
         await store.selectRoll(exportOther.id)
-        let conversion = Task { await store.convertRoll(target.id) }
-        try await yieldUntil("开始打开批量去色罩的胶卷") { store.selectedRollID == target.id }
+        let converting = RenderPause()
+        defer { converting.resume() }
+        let conversion = Task {
+            await TestEngine.$beforeThumbnail.withValue({ _ in await converting.pause() }) { await store.convertRoll(target.id) }
+        }
+        try await yieldUntil("开始打开批量去色罩的胶卷") { store.selectedRollID == target.id && converting.isWaiting }
         await store.selectRoll(other.id)
+        converting.resume()
         await conversion.value
         try await waitUntil("批量去色罩结束") { !store.isBatchRunning }
         let otherAssets = store.rolls.first { $0.id == other.id }?.assets ?? []
         try require(otherAssets.allSatisfy { !$0.isConverted }, "批量去色罩本卷途中切换胶卷，不应转换另一卷")
 
         await store.selectRoll(target.id)
-        let export = Task { await store.exportRoll(exportTarget.id) }
-        try await yieldUntil("开始打开导出的胶卷") { store.selectedRollID == exportTarget.id }
+        let exporting = RenderPause()
+        defer { exporting.resume() }
+        let export = Task {
+            await TestEngine.$beforeThumbnail.withValue({ _ in await exporting.pause() }) { await store.exportRoll(exportTarget.id) }
+        }
+        try await yieldUntil("开始打开导出的胶卷") { store.selectedRollID == exportTarget.id && exporting.isWaiting }
         await store.selectRoll(exportOther.id)
+        exporting.resume()
         await export.value
         try require(!store.isShowingExportSetup, "导出整卷途中切换胶卷，不应为另一卷打开导出设置")
 
@@ -3150,9 +3174,14 @@ final class LibraryStoreTests {
             height: automatic.height - 0.06
         ))
         try await waitUntil("手动画幅") { store.filmAnalysis?.isManuallyAdjusted == true && !store.isRendering }
-        let switching = Task { await store.selectAsset(frameIDs[1]) }
-        try await yieldUntil("切换照片") { store.selectedAssetID == frameIDs[1] }
+        let preview = RenderPause()
+        defer { preview.resume() }
+        let switching = Task {
+            await TestEngine.$beforePreview.withValue({ await preview.pause() }) { await store.selectAsset(frameIDs[1]) }
+        }
+        try await yieldUntil("切换照片") { store.selectedAssetID == frameIDs[1] && preview.isWaiting }
         store.restoreAutomaticAperture()
+        preview.resume()
         await switching.value
         let second = try requireValue(store.asset(id: frameIDs[1]), "缺少第二张照片")
         try require(
@@ -3930,29 +3959,6 @@ final class LibraryStoreTests {
         try require(written.first?.rating == 4 && final == current && owner.hasUnsavedReadOnlyChanges
                     && !manager.fileExists(atPath: folder.appendingPathComponent("templates.json").path),
                     "旧实例覆盖了新窗口")
-    }
-
-    /// Hold a fake renderer at the same boundary where the native diagnostics
-    /// interrupt Core Image. Resuming a cancelled task is intentional because
-    /// late results must still be rejected by the store.
-    @MainActor
-    private final class RenderPause {
-        var isWaiting: Bool { continuation != nil }
-        private var continuation: CheckedContinuation<Void, Never>?
-        private var released = false
-        private(set) var wasCancelled = false
-
-        func pause() async {
-            guard !released, continuation == nil else { return }
-            await withCheckedContinuation { continuation = $0 }
-            wasCancelled = Task.isCancelled
-        }
-
-        func resume() {
-            released = true
-            continuation?.resume()
-            continuation = nil
-        }
     }
 
     @Test func losingWriterLockCancelsRunningExport() async throws {

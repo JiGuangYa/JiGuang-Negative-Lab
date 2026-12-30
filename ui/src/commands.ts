@@ -19,7 +19,7 @@ import {
   notice,
   waiting, held as holds,
 } from './store'
-import { t } from './i18n'
+import { studioText, t } from './i18n'
 import type {
   StudioCommand,
   FilmAsset,
@@ -32,12 +32,13 @@ import type {
   CropAspectPreset,
   RollGrouping,
   AlbumStep,
+  NormalizedPoint,
 } from './bridge/generated/studio'
 import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
-import { cropGuides, snapshotLimits } from './bridge/generated/spec'
+import { canvasKeys, cropGuides, snapshotLimits, sequenceBounds } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
-import { clamp } from './design/Controls'
-import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange, stitchable, stitchPart } from './film'
+import { clamp, composing } from './design/Controls'
+import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange, stitchable, stitchPart, threeLightShots, exposureBracketShots } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const kinds = {
@@ -65,6 +66,7 @@ const features: Record<string, string> = {
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
   printPhotos: 'photoprint.show',
+  composeFrames: 'sequence.compose',
   webAlbum: 'webalbum.show',
   frameLog: 'record.open',
   newAlbum: 'album.new',
@@ -87,6 +89,8 @@ const features: Record<string, string> = {
   copyPhotos: 'edit.copy-photos',
   externalEdit: 'edit.external',
   stitch: 'photo.stitch',
+  threeLight: 'photo.three-light',
+  exposureBracket: 'photo.exposure-bracket',
   cancelShare: 'share.cancel',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -351,6 +355,12 @@ function batchTitle(s: UI) {
 }
 /** The text of a row. One names the photo it takes its settings from. */
 export const rowLabel = (row: MenuRow) => {
+  if (row.command === 'undo' || row.command === 'redo') {
+    const { testStrip, undoTarget, redoTarget } = get().state
+    const action = row.command === 'undo' ? undoTarget : redoTarget
+    const target = row.command === 'undo' && testStrip ? t('testStrip.title') : action && studioText(action)
+    return target ? t('history.' + row.command, target) : t(rowTitle(row))
+  }
   if (row.command === 'convert') return convertTitle(get(), 'command.')
   if (row.command === 'batch') return batchTitle(get())
   const { state, assets } = get(),
@@ -458,7 +468,7 @@ export function stripKey(e: KeyboardEvent): boolean {
 }
 const greyKeys: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 export function shortcut(e: KeyboardEvent) {
-  if (e.defaultPrevented || e.isComposing || e.metaKey) return
+  if (e.defaultPrevented || composing(e) || e.metaKey) return
   const el = e.target
   if (
     el instanceof HTMLElement &&
@@ -466,7 +476,7 @@ export function shortcut(e: KeyboardEvent) {
   )
     return
   if (el instanceof HTMLSelectElement && (!e.ctrlKey || e.key === 'ArrowDown')) return
-  if (el instanceof HTMLElement && el.closest('button,input') && e.key === 'Enter' && get().tool === 'none')
+  if (el instanceof HTMLElement && el.closest('button,input') && e.key === 'Enter' && (tabbed || get().tool === 'none'))
     return
   if (el instanceof HTMLInputElement && /^(Arrow|Home|End)/.test(e.key)) return
   const key =
@@ -512,6 +522,10 @@ export function cropTo(aspect: CropAspectPreset) {
   if (get().tool !== 'crop') tool('crop')
   void command({ type: 'crop', id: a.id, action: 'ratio', aspect })
 }
+export function nudgeCorner(points: NormalizedPoint[], index: number, dx: number, dy: number) {
+  return points.map((p, i) => i === index
+    ? { x: clamp(p.x + dx / canvasKeys.steps), y: clamp(p.y + dy / canvasKeys.steps) } : p)
+}
 export const activeJobs = () => get().state.exportJobs.some((j) => ['queued', 'running'].includes(j.status))
 /** The roll of the photo in view, otherwise the opened one. */
 export const rollInView = (s: UI) =>
@@ -530,6 +544,8 @@ export function canRoll(name: string, any = rollInView(get())) {
   const { batch, tether } = get().state,
     photos = r?.assets.filter((a) => !a.trashedAt) ?? []
   switch (name) {
+    case 'library.add':
+      return !!r && !batch && !get().importing && !get().state.interruptedImport
     case 'library.tether':
       return !!r && !tether?.session
     case 'library.history':
@@ -585,11 +601,16 @@ export const arrangeRefusal = (s: UI) =>
 /** Why there is no photo on another display. */
 export const secondDisplayRefusal = (s: UI) =>
   !s.state.secondDisplay.displays.length ? t('studio.noSecondDisplay') : !current(s) ? t('studio.selectFirst') : undefined
+export const albumEditRefusal = ({ state }: UI) => state.albumEditRefusal ? studioText(state.albumEditRefusal)
+  : state.protection === 'locked' || state.protection === 'damaged' ? t('studio.locked') : undefined
 /** Why a menu row is greyed out, where that is not plain to see. */
 export const rowRefusal = (name: string, s: UI) =>
-  name === 'second-display.lock' && !s.state.secondDisplay.isOpen ? t('studio.secondDisplayClosed')
-    : name.startsWith('second-display.') ? secondDisplayRefusal(s)
-      : steps[name] ? arrangeRefusal(s) : undefined
+  name === 'photo.three-light' ? (s.state.threeLightRefusal ? studioText(s.state.threeLightRefusal) : t(s.state.sharing ? 'rgb.busy' : 'rgb.select'))
+    : name === 'photo.exposure-bracket' ? (s.state.exposureBracketRefusal ? studioText(s.state.exposureBracketRefusal) : t(s.state.sharing ? 'bracket.busy' : 'bracket.select'))
+    : name === 'second-display.lock' && !s.state.secondDisplay.isOpen ? t('studio.secondDisplayClosed')
+      : name === 'album.new' || name === 'album.edit' || (name === 'album.delete' && !ownAlbum(s)) ? albumEditRefusal(s)
+        : name.startsWith('second-display.') ? secondDisplayRefusal(s)
+          : steps[name] ? arrangeRefusal(s) : undefined
 /** The check mark of a menu row, or undefined for a plain command. */
 export function checked(name: string, s: UI): boolean | undefined {
   const { state } = s
@@ -693,7 +714,7 @@ export function can(name: string) {
     case 'second-display.lock':
       return state.secondDisplay.isOpen && (state.secondDisplay.isLocked || (!!a && !trash))
     case 'album.new':
-      return !busy && !state.protection && !state.tether?.session && !activeJobs()
+      return state.rolls.some(isActive) && !albumEditRefusal(s)
     case 'photo.rename':
       return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
     case 'photo.show-roll':
@@ -705,9 +726,9 @@ export function can(name: string) {
     case 'yearbook.show':
       return state.rolls.length > 0
     case 'album.edit':
-      return state.selectedSection === 'smartAlbum' && !ownAlbum(s)
+      return state.selectedSection === 'smartAlbum' && !ownAlbum(s) && !albumEditRefusal(s)
     case 'album.delete':
-      return state.selectedSection === 'smartAlbum' && !state.protection
+      return state.selectedSection === 'smartAlbum' && (ownAlbum(s) ? !state.protection : !albumEditRefusal(s))
     case 'album.create':
       return state.rolls.some(isActive) && !state.protection
     case 'album.rename':
@@ -741,6 +762,16 @@ export function can(name: string) {
       return !!a && !trash && !busy
     case 'edit.external':
       return !!a && !trash && !busy && !state.protection
+    case 'photo.three-light':
+      return state.enabledCommands?.includes('threeLight') ?? !!threeLightShots(state)
+    case 'photo.exposure-bracket':
+      return state.enabledCommands?.includes('exposureBracket') ?? !!exposureBracketShots(state)
+    case 'sequence.compose':
+      return !trash && !busy && state.selectedAssetIDs.length >= sequenceBounds.min &&
+        state.selectedAssetIDs.length <= sequenceBounds.max && state.selectedAssetIDs.every((key) => {
+          const item = s.assets.get(key)
+          return !!item && developed(item) && !state.missingOriginals.includes(key)
+        })
     case 'photo.stitch':
       return !trash && !busy && !state.protection && stitchable(state)
     case 'share.cancel':
@@ -872,7 +903,7 @@ export function can(name: string) {
     case 'tether.setup':
       return true
     case 'shell.import':
-      return !busy && !s.importing
+      return !busy && !s.importing && !state.interruptedImport
     case 'archive.now':
       return !state.protection && !state.archive.pending && !state.archive.busy
     case 'archive.restore':
@@ -1168,6 +1199,11 @@ export function execute(name: string, keyboard = false) {
     })
   if (name.startsWith('nudgeCrop.')) {
     const [, dx, dy] = name.split('.').map(Number)
+    // Outside a focused handle the first visible corner is the default.
+    if (s.perspective) {
+      if (can('inspector.frame.crop')) ui({ perspective: nudgeCorner(s.perspective, 0, dx, dy) })
+      return
+    }
     return void command({ type: 'crop', id: a.id, action: 'nudge', dx, dy })
   }
   if (rollRows.has(name)) return rollAction(name, rollInView(s)!)
@@ -1348,6 +1384,10 @@ export function execute(name: string, keyboard = false) {
       return simple('copyPhotos')
     case 'edit.external':
       return simple('externalEdit')
+    case 'photo.three-light':
+      return void command({ type: 'threeLight', action: 'open' })
+    case 'photo.exposure-bracket':
+      return void command({ type: 'exposureBracket', action: 'open' })
     case 'photo.stitch':
       return simple('stitch')
     case 'share.cancel':
@@ -1376,6 +1416,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport', changed: true })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'sequence.compose':
+      return void command({ type: 'photoPrint', action: 'compose' })
     case 'photoprint.show':
       return void command({ type: 'photoPrint', action: 'open' })
     case 'webalbum.show':
@@ -1405,8 +1447,9 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'album', action: 'new' })
     case 'album.create':
     case 'album.collect':
+      return void command({ type: 'photoAlbum', action: name === 'album.create' ? 'create' : 'collect', stem: t('studio.photoAlbumName') })
     case 'album.remove':
-      return void command({ type: 'photoAlbum', action: name.slice(6) as 'create' })
+      return void command({ type: 'photoAlbum', action: 'remove' })
     case 'album.earlier':
     case 'album.later':
     case 'album.first':

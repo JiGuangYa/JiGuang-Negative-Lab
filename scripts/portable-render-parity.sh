@@ -47,6 +47,7 @@ nice -n 10 swiftc -O -whole-module-optimization -parse-as-library -package-name 
 { cat "$pipeline"; echo; cat Tests/PortableReference.swift; } >"$work/Reference.swift"
 nice -n 10 swiftc -O -whole-module-optimization -parse-as-library -package-name JNL -D JNL_PORTABLE_PARITY \
   "$work/Reference.swift" "$work/PackageResources.swift" \
+  Sources/JNLApp/Services/AVIFEncoder.swift \
   Sources/JNLRenderBench/BenchmarkFixture.swift Tests/JNLRenderFixtures.swift Tests/JNLRenderDigest.swift Tests/PortableRenderParity.swift \
   -I "$lib" -L "$lib" -lJNLCore -lJNLStudio -lJNLRender -Xlinker -rpath -Xlinker "$lib" \
   -framework AppKit -framework CoreImage -framework ImageIO -framework Metal -framework UniformTypeIdentifiers \

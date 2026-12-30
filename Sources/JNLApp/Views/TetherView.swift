@@ -301,6 +301,10 @@ struct TetherBar: View {
             Menu {
                 TetherOptions(settings: $store.tetherSettings)
                 Divider()
+                if session.latestID != nil {
+                    CopyCheckButton(tethered: true)
+                    Divider()
+                }
                 TetherExportOptions(menu: true)
                 Divider()
                 Button(text("tether.reveal", "在访达中显示文件夹")) { store.platform.reveal(session.folder) }

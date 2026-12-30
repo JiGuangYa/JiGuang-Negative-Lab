@@ -26,7 +26,7 @@ window in `ui/e2e/habits.spec.ts`; the order of quick commands in
 | 11 | Wheel or pinch on a face | The middle of the photo grew | The zoom stays around the pointer, and the photo cannot be dragged out of sight |
 | 12 | Next frame while zoomed in, to compare sharpness | The zoom was lost | Zoom and place stay |
 | 13 | Hold Space to move the photo with a tool open | Space pressed the last button or painted dust | Space is the hand as long as it is down |
-| 14 | Hold `\` for a glance at the original | Key repeat flickered between both | Shown while held; a tap switches |
+| 14 | Hold `\` for a glance at the original | Key repeat flickered, and releasing during a slow decode could leave the original on screen | A tap switches. Release a hold or tap again to return, even while the original loads. |
 | 15 | Hold a tool's letter a bit too long | The tool flickered on and off | Repeats are ignored |
 | 16 | Press a key that cannot work now | Silence | A short reason: select, convert, relink or wait first |
 | 17 | Up and down in the contact sheet | They moved one photo | They move by rows; a short last row ends at its last photo |

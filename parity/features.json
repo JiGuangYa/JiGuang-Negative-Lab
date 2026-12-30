@@ -36,6 +36,9 @@
     "windows": "ui/src/Guide.tsx#command-line",
     "tests": [
       "Tests/JNLCommandLineTests/CommandLineTests.swift",
+      "Tests/JNLCommandLineTests/CommandLineProcessTests.swift",
+      "Tests/JNLCommandLineTests/WindowsConsoleTests.swift",
+      "Tests/JNLStudioTests/FileDevelopmentSafetyTests.swift",
       "ui/e2e/parity.spec.ts"
     ]
   },
@@ -69,7 +72,8 @@
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
     "windows": "ui/src/Workspace.tsx#Workspace",
     "tests": [
-      "ui/e2e/export-previous.spec.ts"
+      "ui/e2e/export-previous.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageDestinationTests.swift"
     ]
   },
   {
@@ -80,7 +84,9 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
-      "ui/e2e/export-recovery.spec.ts"
+      "ui/e2e/export-recovery.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift",
+      "Tests/JNLStudioTests/LiveStorageDestinationTests.swift"
     ]
   },
   {
@@ -106,7 +112,10 @@
       "ui/e2e/menus.spec.ts",
       "ui/e2e/parity.spec.ts",
       "ui/e2e/design.spec.ts",
-      "Tests/JNLStudioTests/StudioMenuTests.swift"
+      "Tests/JNLStudioTests/StudioMenuTests.swift",
+      "Tests/JNLStudioTests/KeyboardCoverageTests.swift",
+      "ui/tests/keyboard-coverage.test.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -117,8 +126,12 @@
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
+      "Tests/JNLStudioBridgeTests/DNGPreviewRevisionTests.swift",
+      "Tests/JNLWindowsImageTests/RawLinearLevelsTests.swift",
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/design.spec.ts"
+      "ui/e2e/design.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift",
+      "Tests/JNLStudioTests/LiveStorageRecoveryTests.swift"
     ]
   },
   {
@@ -235,7 +248,8 @@
     "mac": "Sources/JNLApp/Views/Components/BottomFilmstripView.swift#BottomFilmstripView",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -270,7 +284,8 @@
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -663,7 +678,8 @@
     "tests": [
       "ui/e2e/parity.spec.ts",
       "ui/e2e/workflows.spec.ts",
-      "ui/e2e/design.spec.ts"
+      "ui/e2e/design.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -967,6 +983,19 @@
     ]
   },
   {
+    "id": "preview.first-roll",
+    "area": "preview",
+    "titleZh": "第一卷从底片色罩提示到单张或整卷导出确认",
+    "titleEn": "Guide the first roll from its mask to photo or roll export settings",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#FirstRollOptions",
+    "windows": "ui/src/Preview.tsx#MaskHint",
+    "tests": [
+      "Tests/JNLStudioTests/FirstRollTests.swift",
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/first-roll.spec.ts"
+    ]
+  },
+  {
     "id": "preview.welcome",
     "area": "preview",
     "titleZh": "导入一卷翻拍底片",
@@ -997,6 +1026,9 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
+      "Tests/JNLStudioTests/HabitTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/habits.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
   },
@@ -1043,7 +1075,8 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Preview",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift"
     ]
   },
   {
@@ -1146,7 +1179,8 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -1212,7 +1246,8 @@
     "mac": "Sources/JNLApp/Views/AppShellView.swift#undoManager",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift"
     ]
   },
   {
@@ -1223,7 +1258,8 @@
     "mac": "Sources/JNLApp/Views/AppShellView.swift#undoManager",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift"
     ]
   },
   {
@@ -2264,7 +2300,9 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -2308,7 +2346,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -2739,6 +2778,11 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
+      "Tests/JNLCoreTests/VisibleSpeckTests.swift",
+      "Tests/JNLCoreTests/VisibleRidgeTests.swift",
+      "Tests/JNLRenderTests/VisibleDustRenderTests.swift",
+      "Tests/JNLStudioTests/VisibleDustStoreTests.swift",
+      "ui/e2e/canvas-tools.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
   },
@@ -2772,6 +2816,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
+      "Tests/JNLAppTests/HealModeLayoutTests.swift",
+      "ui/e2e/heal-mode.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
   },
@@ -2861,6 +2907,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
+      "Tests/JNLAppTests/HealModeLayoutTests.swift",
+      "ui/e2e/heal-mode.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
   },
@@ -3171,6 +3219,21 @@
     ]
   },
   {
+    "id": "frame.roll-edge-format",
+    "area": "frame",
+    "titleZh": "实测 35 毫米和 120 片边",
+    "titleEn": "Measure 35 mm and 120 film edges",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#RollEdge",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/film-edge-formats.spec.ts",
+      "Tests/JNLCoreTests/MeasuredFilmEdgeTests.swift",
+      "Tests/JNLStudioTests/MeasuredFilmEdgeStoreTests.swift",
+      "Tests/JNLExportWriterTests/MeasuredFilmEdgeWriterTests.swift"
+    ]
+  },
+  {
     "id": "inspector.frame.border",
     "area": "inspector.frame",
     "titleZh": "边框底色",
@@ -3202,7 +3265,9 @@
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -3214,7 +3279,9 @@
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -3226,7 +3293,9 @@
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -3286,7 +3355,9 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -3675,7 +3746,8 @@
     "windows": "ui/src/Split.tsx#Split",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -3856,6 +3928,19 @@
     ]
   },
   {
+    "id": "export.linear-dng",
+    "area": "export",
+    "titleZh": "导出线性负片 DNG",
+    "titleEn": "Export a linear negative DNG",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPicturePicker",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLExportProofTests/LinearDNGTests.swift",
+      "Tests/JNLStudioTests/LinearDNGStoreTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "export.format",
     "area": "export",
     "titleZh": "格式",
@@ -3880,6 +3965,19 @@
     ]
   },
   {
+    "id": "export.avif",
+    "area": "export",
+    "titleZh": "AVIF 导出",
+    "titleEn": "AVIF export",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportEncodingPickers",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLExportWriterTests/AVIFWriterTests.swift",
+      "Tests/JNLWindowsImageTests/AVIFCodecTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "export.colorspace",
     "area": "export",
     "titleZh": "输出色域",
@@ -3889,6 +3987,19 @@
     "tests": [
       "ui/e2e/parity.spec.ts",
       "Tests/JNLWindowsImageTests/LinearCodecTests.swift"
+    ]
+  },
+  {
+    "id": "export.proof",
+    "area": "export",
+    "titleZh": "以 100% 预览 JPEG 并估算输出大小",
+    "titleEn": "Preview JPEG at 100% and estimate output size",
+    "mac": "Sources/JNLApp/Views/ExportProofView.swift#ExportProofView",
+    "windows": "ui/src/ExportProof.tsx#ExportProof",
+    "tests": [
+      "Tests/JNLStudioTests/ExportProofTests.swift",
+      "Tests/JNLExportProofTests/ExportProofPixelTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -4049,17 +4160,23 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageDestinationTests.swift",
+      "Tests/JNLStudioBridgeTests/LiveStorageDestinationBridgeTests.swift",
+      "ui/e2e/chosen-destination.spec.ts",
+      "ui/e2e-real/chosen-destination.spec.ts"
     ]
   },
   {
     "id": "export.summary",
     "area": "export",
-    "titleZh": "配方摘要",
-    "titleEn": "Summary",
+    "titleZh": "配方摘要和第一卷导出范围、文件数与保存位置",
+    "titleEn": "Recipe summary and first roll scope, file count and destination",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
+      "Tests/JNLStudioTests/FirstRollTests.swift",
+      "ui/e2e-real/first-roll.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
   },
@@ -4072,7 +4189,10 @@
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift",
+      "Tests/JNLStudioBridgeTests/LiveStorageBridgeTests.swift",
+      "ui/e2e-real/storage-loss.spec.ts"
     ]
   },
   {
@@ -4142,7 +4262,9 @@
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e-real/diagnostics.spec.ts"
+      "ui/e2e-real/diagnostics.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift",
+      "Tests/JNLStudioTests/LiveStorageSaveTests.swift"
     ]
   },
   {
@@ -4154,7 +4276,9 @@
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e-real/diagnostics.spec.ts"
+      "ui/e2e-real/diagnostics.spec.ts",
+      "ui/e2e/storage-recovery.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageSaveTests.swift"
     ]
   },
   {
@@ -4188,7 +4312,8 @@
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageRecoveryTests.swift"
     ]
   },
   {
@@ -4388,7 +4513,10 @@
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
     "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/ExportSettingsDestinationTests.swift",
+      "ui/e2e/settings-export-folder.spec.ts",
+      "ui/e2e-real/settings-export-folder.spec.ts"
     ]
   },
   {
@@ -5416,6 +5544,22 @@
     ]
   },
   {
+    "id": "sequence.compose",
+    "area": "sequence",
+    "titleZh": "拼接 2 至 6 张照片，导出或打印一张图片",
+    "titleEn": "Combine 2 to 6 developed frames for export or printing",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLCoreTests/FrameSequenceTests.swift",
+      "Tests/JNLStudioTests/FrameSequenceStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/FrameSequenceBridgeTests.swift",
+      "Tests/JNLExportProofTests/FrameSequencePixelTests.swift",
+      "ui/e2e-real/frame-sequence.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "photoprint.show",
     "area": "photoprint",
     "titleZh": "打印照片",
@@ -6095,6 +6239,7 @@
     "mac": "Sources/JNLApp/Views/LightboxView.swift#LoupeLens",
     "windows": "ui/src/Lightbox.tsx#Loupe",
     "tests": [
+      "ui/e2e/keyboard-focus.spec.ts",
       "Tests/JNLStudioTests/DarkroomStoreTests.swift",
       "ui/e2e/darkroom.spec.ts"
     ]
@@ -6221,6 +6366,8 @@
     "tests": [
       "Tests/JNLCoreTests/FadeRestorationTests.swift",
       "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e-real/tool-summaries.spec.ts",
       "ui/e2e/fade.spec.ts"
     ]
   },
@@ -6297,6 +6444,8 @@
     "windows": "ui/src/Preview.tsx#canvas.grey-summary",
     "tests": [
       "Tests/JNLStudioTests/GreyPairTests.swift",
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e-real/tool-summaries.spec.ts",
       "ui/e2e/colour.spec.ts"
     ]
   },
@@ -6345,7 +6494,8 @@
     "windows": "ui/src/design/Controls.tsx#inspector.value",
     "tests": [
       "ui/tests/studio.test.tsx",
-      "ui/e2e/habits.spec.ts"
+      "ui/e2e/habits.spec.ts",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -6459,6 +6609,21 @@
     ]
   },
   {
+    "id": "record.gpx",
+    "area": "record",
+    "titleZh": "按拍摄时间匹配本地 GPX 地点",
+    "titleEn": "Match local GPX places to frame times",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLCoreTests/GPXTrackTests.swift",
+      "Tests/JNLStudioTests/FrameImportTests.swift",
+      "Tests/JNLStudioBridgeTests/FrameImportBridgeTests.swift",
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/frame-import.spec.ts"
+    ]
+  },
+  {
     "id": "record.import",
     "area": "record",
     "titleZh": "导入拍摄记录",
@@ -6529,7 +6694,10 @@
     "tests": [
       "Tests/JNLStudioTests/SmartAlbumTests.swift",
       "ui/e2e/albums.spec.ts",
-      "ui/e2e-real/darkroom.spec.ts"
+      "ui/e2e-real/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift",
+      "Tests/JNLStudioTests/SmartAlbumHistoryTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -6553,7 +6721,10 @@
     "windows": "ui/src/Library.tsx#Library",
     "tests": [
       "Tests/JNLStudioTests/SmartAlbumTests.swift",
-      "ui/e2e/albums.spec.ts"
+      "ui/e2e/albums.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift",
+      "Tests/JNLStudioTests/SmartAlbumHistoryTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -6565,7 +6736,10 @@
     "windows": "ui/src/Library.tsx#Library",
     "tests": [
       "Tests/JNLStudioTests/SmartAlbumTests.swift",
-      "ui/e2e/albums.spec.ts"
+      "ui/e2e/albums.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift",
+      "Tests/JNLStudioTests/SmartAlbumHistoryTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -6577,7 +6751,9 @@
     "windows": "ui/src/Library.tsx#Library",
     "tests": [
       "Tests/JNLStudioTests/PhotoAlbumTests.swift",
-      "ui/e2e/photo-albums.spec.ts"
+      "ui/e2e/photo-albums.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -6953,7 +7129,8 @@
     "windows": "ui/src/WebAlbum.tsx#WebAlbum",
     "tests": [
       "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
-      "ui/e2e/webalbum.spec.ts"
+      "ui/e2e/webalbum.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -7352,7 +7529,8 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
     "windows": "ui/src/Sheets.tsx#Plans",
     "tests": [
-      "ui/e2e/plans.spec.ts"
+      "ui/e2e/plans.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -7646,7 +7824,9 @@
     "windows": "ui/src/Match.tsx#Match",
     "tests": [
       "Tests/JNLStudioTests/MatchTests.swift",
-      "ui/e2e/colour.spec.ts"
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e/colour.spec.ts",
+      "ui/e2e-real/tool-summaries.spec.ts"
     ]
   },
   {
@@ -7694,7 +7874,9 @@
     "windows": "ui/src/Match.tsx#Match",
     "tests": [
       "Tests/JNLStudioTests/MatchTests.swift",
-      "ui/e2e/colour.spec.ts"
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e/colour.spec.ts",
+      "ui/e2e-real/tool-summaries.spec.ts"
     ]
   },
   {
@@ -7766,6 +7948,8 @@
     "tests": [
       "Tests/JNLCoreTests/FixedDustTests.swift",
       "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e-real/tool-summaries.spec.ts",
       "ui/e2e/fixed-dust.spec.ts"
     ]
   },
@@ -7844,6 +8028,8 @@
     "tests": [
       "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
       "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e-real/tool-summaries.spec.ts",
       "ui/e2e/white-source.spec.ts"
     ]
   },
@@ -7962,6 +8148,20 @@
       "Tests/JNLCoreTests/SharedDensityRangeTests.swift",
       "Tests/JNLStudioTests/SharedRangeStoreTests.swift",
       "ui/e2e/shared-range.spec.ts"
+    ]
+  },
+  {
+    "id": "rig.focus",
+    "area": "rig",
+    "titleZh": "边角对焦与照明",
+    "titleEn": "Corner focus and lighting",
+    "mac": "Sources/JNLApp/Views/Components/CopyCheckView.swift#CopyCheckButton",
+    "windows": "ui/src/CopyCheck.tsx#CopyCheckButton",
+    "tests": [
+      "Tests/JNLCoreTests/CopyScanTests.swift",
+      "Tests/JNLStudioTests/CopyCheckStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/CopyCheckBridgeTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -8093,6 +8293,7 @@
     "windows": "ui/src/Tether.tsx#ExportOptions",
     "tests": [
       "Tests/JNLStudioTests/TetherExportTests.swift",
+      "Tests/JNLStudioTests/LiveStorageDestinationTests.swift",
       "Tests/JNLStudioBridgeTests/TetherExportBridgeTests.swift",
       "ui/e2e/tether.spec.ts"
     ]
@@ -8215,7 +8416,11 @@
     "windows": "ui/src/Inspector.tsx#Inspector",
     "tests": [
       "Tests/JNLStudioTests/LibraryStoreTests.swift",
-      "ui/e2e/development.spec.ts"
+      "ui/e2e/development.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift",
+      "Tests/JNLStudioTests/SmartAlbumHistoryTests.swift",
+      "Tests/JNLStudioTests/EditActionTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -8373,7 +8578,9 @@
     "tests": [
       "Tests/JNLCoreTests/CompositeMaskTests.swift",
       "Tests/JNLStudioTests/MaskAreaTests.swift",
-      "ui/e2e/canvas-tools.spec.ts"
+      "ui/e2e/canvas-tools.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -8385,7 +8592,9 @@
     "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "Tests/JNLStudioTests/PerspectiveCropTests.swift",
-      "ui/e2e/canvas-tools.spec.ts"
+      "ui/e2e/canvas-tools.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -8421,7 +8630,8 @@
     "windows": "ui/src/Sheets.tsx#Palette",
     "tests": [
       "Tests/JNLStudioTests/StudioMenuTests.swift",
-      "ui/e2e/library-tools.spec.ts"
+      "ui/e2e/library-tools.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -8438,6 +8648,20 @@
     ]
   },
   {
+    "id": "shell.import-review",
+    "area": "shell",
+    "titleZh": "检查重复照片和恢复中断的导入",
+    "titleEn": "Review matches and resume an interrupted import",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#ImportReview",
+    "windows": "ui/src/Workspace.tsx#ImportReview",
+    "tests": [
+      "Tests/JNLStudioTests/ImportRecoveryTests.swift",
+      "Tests/JNLStudioBridgeTests/ImportReviewBridgeTests.swift",
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/import-review.spec.ts"
+    ]
+  },
+  {
     "id": "shell.duplicates",
     "area": "shell",
     "titleZh": "检查重复照片",
@@ -8446,6 +8670,7 @@
     "windows": "ui/src/Sheets.tsx#Prompt",
     "tests": [
       "Tests/JNLStudioTests/ImportDuplicateTests.swift",
+      "Tests/JNLStudioTests/ImportContentTests.swift",
       "ui/e2e/library-tools.spec.ts"
     ]
   },
@@ -8614,7 +8839,9 @@
     "windows": "ui/src/Menus.tsx#Command",
     "tests": [
       "Tests/JNLStudioTests/SecondDisplayTests.swift",
-      "ui/e2e/second-display.spec.ts"
+      "Tests/JNLStudioBridgeTests/SecondDisplayReopenTests.swift",
+      "ui/e2e/second-display.spec.ts",
+      "ui/e2e-real/second-display.spec.ts"
     ]
   },
   {
@@ -8833,6 +9060,19 @@
     ]
   },
   {
+    "id": "settings.library-check",
+    "area": "settings",
+    "titleZh": "检查图库，核对备份后修复",
+    "titleEn": "Check the library and verify a backup before repair",
+    "mac": "Sources/JNLApp/Views/LibraryCheckSettings.swift#LibraryCheckSettings",
+    "windows": "ui/src/LibraryCheckSettings.tsx#LibraryCheckSettings",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryCheckTests.swift",
+      "Tests/JNLStudioBridgeTests/LibraryCheckBridgeTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "library.history",
     "area": "library",
     "titleZh": "图库回到某一天",
@@ -9042,6 +9282,32 @@
     ]
   },
   {
+    "id": "photo.three-light",
+    "area": "photo",
+    "titleZh": "合成 RGB 底片",
+    "titleEn": "Combine three light exposures into a linear negative",
+    "mac": "Sources/JNLApp/Views/ThreeLightView.swift#ThreeLightView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLCoreTests/ThreeLightTests.swift",
+      "Tests/JNLCommandLineTests/ThreeLightStudioTests.swift",
+      "Tests/JNLStudioBridgeTests/ThreeLightRecoveryTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "photo.exposure-bracket",
+    "area": "photo",
+    "titleZh": "合成包围曝光底片",
+    "titleEn": "Combine two or three exposure captures into a linear negative",
+    "mac": "Sources/JNLApp/Views/ExposureBracketView.swift#ExposureBracketView",
+    "windows": "ui/src/ExposureBracket.tsx#ExposureBracket",
+    "tests": [
+      "Tests/JNLCoreTests/ExposureBracketTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "photo.stitch",
     "area": "photo",
     "titleZh": "拼接翻拍",
@@ -9087,6 +9353,30 @@
     "tests": [
       "Tests/JNLStudioTests/RenamedFolderSearchTests.swift",
       "ui/e2e/roll-package.spec.ts"
+    ]
+  },
+  {
+    "id": "lightbox.video",
+    "area": "lightbox",
+    "titleZh": "胶卷或相册无声视频放映",
+    "titleEn": "Silent roll or album slideshow video",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#SinglePhoto",
+    "tests": [
+      "Tests/JNLStudioTests/SlideshowVideoTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "softproof.preview",
+    "area": "softproof",
+    "titleZh": "打印机与相纸 ICC 软打样预览",
+    "titleEn": "Printer and paper ICC soft-proof preview",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#softproof.preview",
+    "windows": "ui/src/Sheets.tsx#softproof.preview",
+    "tests": [
+      "Tests/JNLStudioTests/SoftProofTests.swift",
+      "ui/e2e/softproof.spec.ts"
     ]
   }
 ]

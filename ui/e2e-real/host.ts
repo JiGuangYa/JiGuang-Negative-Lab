@@ -10,6 +10,11 @@ import { click, feature } from '../e2e/helpers'
 
 export const windows = process.platform === 'win32'
 export const project = resolve('..')
+export const executable = join(
+  project,
+  '.build',
+  windows ? 'windows/stage/JiGuangNegativeLabWindows.exe' : 'release/jnl-devhost',
+)
 declare global {
   interface Window {
     observedFeatures: Set<string>
@@ -103,20 +108,16 @@ export async function run(
   imports: string[][],
   body: (page: Page, pid: number) => Promise<void>,
   files: string[] = [],
-  provider?: 'infrared' | 'updates' | 'pixelURL' | 'slowDecode',
+  provider?: 'infrared' | 'updates' | 'pixelURL' | 'slowDecode' | 'displays',
 ) {
   const port = await freePort()
-  const executable = join(
-    project,
-    '.build',
-    windows ? 'windows/stage/JiGuangNegativeLabWindows.exe' : 'release/jnl-devhost',
-  )
   const child = spawn(executable, [windows ? '--devtools' : String(port), ...files], {
     env: {
       ...process.env,
       JNL_LIBRARY_PATH: join(root, 'library.json'),
       JNL_PRESETS_PATH: join(root, 'presets.json'),
       JNL_FILM_STRIP_TEMPLATES_PATH: join(root, 'templates.json'),
+      JNL_SCAN_RIGS_PATH: join(root, 'scan-rigs.json'),
       JNL_COLOR_LOOKS_PATH: join(root, 'looks.json'),
       JNL_SMART_ALBUMS_PATH: join(root, 'albums.json'),
       JNL_PHOTO_ALBUMS_PATH: join(root, 'photo-albums.json'),
@@ -125,6 +126,7 @@ export async function run(
       JNL_DEFAULTS_SUITE: suite(root),
       JNL_E2E: '1',
       JNL_E2E_PROVIDER: provider,
+      ...(provider === 'displays' && { JNL_REVIEW_SCALE: '100', JNL_REVIEW_LANGUAGE: 'en' }),
       JNL_E2E_PORT: String(port),
       JNL_E2E_PICKERS: JSON.stringify({
         import: imports,
@@ -151,11 +153,24 @@ export async function run(
     },
   })
   let log = '',
+    stderr = '',
     browser: Browser | undefined,
     page: Page | undefined
+  let stage = 'studio startup'
+  let watchdog: NodeJS.Timeout | undefined
+  const diagnostics = () => ({
+    stage,
+    pageClosed: page?.isClosed(),
+    browserConnected: browser?.isConnected(),
+    exitCode: child.exitCode,
+    lastMarker: stderr.match(/^exit: .+$/gm)?.at(-1) ?? 'no exit marker',
+  })
   const errors: string[] = []
   child.stdout.on('data', (data) => (log += data))
-  child.stderr.on('data', (data) => (log += data))
+  child.stderr.on('data', (data) => {
+    stderr += data
+    log += data
+  })
   const ended = once(child, 'exit')
   try {
     // The first WebView2 of a fresh build machine can take half a minute to start.
@@ -236,6 +251,7 @@ export async function run(
     // Windows acknowledges ui.ready with host.themeChanged.
     await expect(page.locator('html')).toHaveAttribute('data-mode', /.+/)
     if (windows) await expect(page.locator('html')).toHaveAttribute('data-motion', /^(on|off)$/)
+    stage = 'workflow'
     await body(page, child.pid!)
     if (coverage) {
       const features = await page.evaluate(() => [...window.observedFeatures])
@@ -247,19 +263,35 @@ export async function run(
     expect(errors).toEqual([])
     // No error may be left open. The read-only banner is an expected, persistent warning.
     await expect(page.locator('[role="alert"]:not([data-feature="protection.readonly"])')).toHaveCount(0)
+    stage = 'opening File menu'
+    // Report even if the CDP connection itself stops responding. The existing
+    // Playwright exit assertion remains the deadline and still fails the test.
+    watchdog = setTimeout(() => console.error('Quit watchdog', diagnostics()), 10000)
     await feature(page, 'shell.menu').getByRole('button').first().click()
+    stage = 'shell.quit'
     await click(page, 'shell.quit')
     if (windows) {
+      stage = 'waiting for Windows process exit'
       await expect.poll(() => child.exitCode).toBe(0)
+      stage = 'reading stderr after exit'
+      // Node may deliver exit before it drains the stderr pipe. The second
+      // marker is emitted even on a failed flush, so check the error as well.
+      await expect.poll(() => stderr.match(/^exit: (?:window closed|library saved)$/gm))
+        .toEqual(['exit: window closed', 'exit: library saved'])
+      expect(stderr).not.toContain('Studio could not flush pending writes at exit.')
       if (process.env.JNL_REVIEW_SCALE) console.log(log.trim())
     } else {
+      stage = 'closing devhost page'
       await page.close()
       await delay(200)
     }
   } catch (e) {
-    await page?.screenshot({ path: join(root, 'failure.png'), timeout: 5000 }).catch(() => undefined)
+    // Display reviews use the PID-checked Windows.Graphics.Capture helper.
+    if (provider !== 'displays')
+      await page?.screenshot({ path: join(root, 'failure.png'), timeout: 5000 }).catch(() => undefined)
     console.error({
       root,
+      ...diagnostics(),
       log,
       errors,
       text: await page
@@ -272,9 +304,15 @@ export async function run(
     })
     throw e
   } finally {
-    if (child.exitCode === null) child.kill()
-    await ended
-    await browser?.close()
+    try {
+      stage = 'reaping child'
+      if (child.exitCode === null) child.kill()
+      await ended
+      stage = 'closing browser connection'
+      await browser?.close()
+    } finally {
+      clearTimeout(watchdog)
+    }
     if (process.env.JNL_PREVIEW_TRACE === '1') writeFileSync(join(root, 'preview.log'), log)
   }
 }

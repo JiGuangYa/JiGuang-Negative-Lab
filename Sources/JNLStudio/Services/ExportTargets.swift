@@ -14,6 +14,8 @@ struct ExportRequest: Sendable {
     var estimatedBytes: Double?
     /// nil for ordinary exports, false for requested gray that needs RGB.
     var grayscale: Bool?
+    var mainOutput = false
+    var pictureSize: (width: Double, height: Double)?
 }
 
 /// Decides under which name an export may write, and which existing files it
@@ -169,6 +171,13 @@ struct ExportTargets: Sendable {
 
     /// What all of these come to.
     mutating func preflight(_ requests: [ExportRequest], freeBytes: Int?) -> ExportPreflight {
+        preflight(requests, freeBytes: freeBytes) { _ in }
+    }
+
+    /// The panel can count the outputs in the same placement pass. The
+    /// callback cannot change a placement decision or the space check.
+    mutating func preflight(_ requests: [ExportRequest], freeBytes: Int?,
+                            writing: (ExportRequest) -> Void) -> ExportPreflight {
         var result = ExportPreflight(), bytes: Double? = 0
         for request in requests {
             if Task.isCancelled { break }
@@ -177,6 +186,7 @@ struct ExportTargets: Sendable {
                 result.skipped += 1
                 continue
             }
+            writing(request)
             result.files += 1
             if let gray = request.grayscale { result.grayFiles = (result.grayFiles ?? 0) + (gray ? 1 : 0) }
             bytes = bytes.flatMap { sum in request.estimatedBytes.map { sum + $0 } }

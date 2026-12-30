@@ -8,9 +8,10 @@ package struct PhotoPrintSession: Equatable, Sendable {
     package let offline: [String]
     package let undeveloped: [String]
     /// Pages made so far. nil unless a printer is at work.
-    package fileprivate(set) var printed: Int?
+    package internal(set) var printed: Int?
+    package internal(set) var sequence: FrameSequenceSession?
 
-    package var isPrinting: Bool { printed != nil }
+    package var isPrinting: Bool { printed != nil || sequence?.preparing == true }
     package var fraction: Double { Double(printed ?? 0) / Double(max(1, assetIDs.count)) }
 }
 
@@ -44,7 +45,12 @@ package extension LibraryStore {
     /// Closing the panel also gives up a print that is not finished.
     func endPhotoPrint() {
         photoPrintTask?.cancel()
+        if photoPrint?.sequence != nil {
+            sequencePreviewLane.discardPending()
+            photoPrintTask = nil
+        }
         photoPrint = nil
+        sequencePictures.removeAll()
         photoPrintPicture = nil
     }
 
@@ -54,14 +60,18 @@ package extension LibraryStore {
 
     /// The page as it will lie in the tray.
     func photoPrintPreview(_ settings: PhotoPrintSettings, page: Int, maxDimension: Int) async throws -> StudioImage {
-        guard let session = photoPrint else { throw CancellationError() }
+        guard let session = photoPrint, session.sequence == nil else { throw CancellationError() }
         let id = session.assetIDs[min(max(0, page), session.assetIDs.count - 1)]
         guard let asset = asset(withID: id), let render = comparisonRender(nil, for: asset) else { throw CancellationError() }
         let edge = min(1600, max(200, maxDimension)), paper = printerPaper
         let picture: PrintRaster
-        if let known = photoPrintPicture, known.id == id, known.edge >= edge { picture = known.raster } else {
+        // Undo can restore another roll edge without changing the photo.
+        let film = render.fingerprint.filmEdge
+        if let known = photoPrintPicture, known.id == id, known.film == film, known.edge >= edge {
+            picture = known.raster
+        } else {
             picture = try await contactPicture(render, maxDimension: CGFloat(edge))
-            if photoPrint != nil { photoPrintPicture = (id, edge, picture) }
+            if photoPrint != nil { photoPrintPicture = (id, film, edge, picture) }
         }
         let engine = pipeline
         return try await Task.detached(priority: .userInitiated) {
@@ -96,7 +106,7 @@ package extension LibraryStore {
 
     @discardableResult
     func printPhotos() -> Task<Void, Never>? {
-        guard let session = photoPrint, !session.isPrinting, let printer = choosePrinter(pages: session.assetIDs.count) else { return nil }
+        guard let session = photoPrint, session.sequence == nil, !session.isPrinting, let printer = choosePrinter(pages: session.assetIDs.count) else { return nil }
         // The dialog may have been open for a while.
         guard photoPrint == session else {
             printer.cancel()

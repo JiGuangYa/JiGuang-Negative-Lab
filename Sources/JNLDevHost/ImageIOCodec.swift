@@ -77,3 +77,25 @@ func compressJPEG(_ width: Int, _ height: Int, _ rgba: Data, _ quality: Double) 
     guard CGImageDestinationFinalize(destination) else { throw RenderError.invalidFile }
     return bytes as Data
 }
+
+extension ImageIODecoder: ExportProofDecoder {
+    func proof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, LinearImage) {
+        let options = [kCGImageSourceShouldCache: false] as CFDictionary
+        guard let source = CGImageSourceCreateWithData(jpeg as CFData, options),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, options),
+              let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else { throw ExportProofFailure.failed }
+        let crop = try ExportProofCrop(width: image.width, height: image.height, x: x, y: y)
+        let region = CGRect(x: crop.left, y: crop.top, width: crop.width, height: crop.height)
+        guard let tile = image.cropping(to: region) else { throw ExportProofFailure.failed }
+        var pixels = [SIMD4<Float>](repeating: .zero, count: crop.width * crop.height)
+        let format = CGBitmapInfo.floatComponents.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+            | CGImageAlphaInfo.premultipliedLast.rawValue
+        try pixels.withUnsafeMutableBytes { raw in
+            guard let context = CGContext(data: raw.baseAddress, width: crop.width, height: crop.height,
+                bitsPerComponent: 32, bytesPerRow: crop.width * 16, space: space, bitmapInfo: format)
+            else { throw ExportProofFailure.failed }
+            context.draw(tile, in: CGRect(origin: .zero, size: region.size))
+        }
+        return try (crop, LinearImage(width: crop.width, height: crop.height, pixels: pixels))
+    }
+}

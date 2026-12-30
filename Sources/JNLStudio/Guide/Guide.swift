@@ -4,12 +4,13 @@ import JNLCore
 /// The manual inside the app. Both platforms show the chapters `docs/guide`
 /// holds; `scripts/generate-bridge.mjs` copies them into `GuideText.swift`.
 package enum Guide {
-    package static let languages = ["zh-Hans", "en"]
+    package static let languages = ["zh-Hans", "en", "zh-Hant", "ja"]
 
-    /// The one the interface uses. Chinese variants use the Simplified copy.
-    /// An interface with another language falls back to English.
-    package static var language: String { language(for: Bundle.main.preferredLocalizations.first) }
+    package static var language: String {
+        InterfaceLanguage(identifier: Bundle.main.preferredLocalizations.first ?? "")?.rawValue ?? "en"
+    }
 
+    /// The complete manual used for chapters without their own translation.
     package static func language(for preferred: String?) -> String {
         guard let preferred else { return "en" }
         if preferred.hasPrefix("zh") { return "zh-Hans" }
@@ -19,7 +20,23 @@ package enum Guide {
     package static let chinese = GuideText.chinese.map { GuideParser.chapter($0.id, $0.text) }
     package static let english = GuideText.english.map { GuideParser.chapter($0.id, $0.text) }
 
-    package static func chapters(_ language: String) -> [GuideChapter] { language == "en" ? english : chinese }
+    private static let traditional = localized(GuideText.traditional, over: chinese)
+    private static let japanese = localized(GuideText.japanese, over: english)
+
+    private static func localized(_ translations: [GuideText.Chapter], over base: [GuideChapter]) -> [GuideChapter] {
+        base.map { chapter in
+            guard let source = translations.first(where: { $0.id == chapter.id }) else { return chapter }
+            return GuideParser.chapter(source.id, source.text)
+        }
+    }
+
+    package static func chapters(_ language: String) -> [GuideChapter] {
+        switch language {
+        case "zh-Hant": traditional
+        case "ja": japanese
+        default: Self.language(for: language) == "en" ? english : chinese
+        }
+    }
 
     /// Where a chapter or a topic stands.
     package static func place(of topic: String, in chapters: [GuideChapter]) -> (chapter: GuideChapter, section: GuideSection)? {

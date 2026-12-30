@@ -28,7 +28,8 @@ ShowLanguageDialog=auto
 LanguageDetectionMethod=uilanguage
 OutputDir={#GetEnv("JNL_INSTALL_OUT")}
 OutputBaseFilename=JiGuang-Negative-Lab-{#Version}-Windows-x64-Setup
-Compression=lzma2/fast
+; A 32 MiB dictionary lets solid compression reuse more of the shared Swift code across executables.
+Compression=lzma2/ultra
 SolidCompression=yes
 CloseApplications=yes
 RestartApplications=no

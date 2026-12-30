@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { GuideLink } from './Guide'
+import { CopyCheckButton } from './CopyCheck'
 import { Folder20Regular, Options20Regular, Warning16Regular, Warning20Filled } from '@fluentui/react-icons'
 import { B, below, Check, Menu, Pick, Sheet, type Position } from './design/Controls'
 import { formats, sameNamePolicies } from './bridge/generated/spec'
@@ -291,6 +292,7 @@ export function TetherBar() {
         <Menu point={menu} close={() => open(undefined)}>
           <Toggles settings={tether.settings} />
           <hr />
+          {count > 0 && <><CopyCheckButton tethered /><hr /></>}
           <div className={s.exportOptions}>
             <ExportOptions tether={tether} />
           </div>

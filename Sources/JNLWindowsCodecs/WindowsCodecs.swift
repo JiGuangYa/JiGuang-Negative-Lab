@@ -38,6 +38,11 @@ package struct WindowsScanDecoder: ScanHeaderReader {
     }
 
     package func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        try decode(url, orientation: orientation, maxDimension: maxDimension, legacyDNGPreview: false)
+    }
+
+    package func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?,
+                        legacyDNGPreview: Bool) throws -> DecodedScan {
         // Exercise the first remembered preview before the web workspace is ready.
         let env = ProcessInfo.processInfo.environment
         if env["JNL_E2E"] == "1", env["JNL_DEFAULTS_SUITE"] != nil, env["JNL_E2E_PROVIDER"] == "slowDecode",
@@ -46,7 +51,8 @@ package struct WindowsScanDecoder: ScanHeaderReader {
         // double orientation, new imports carry .sensor.
         do {
             let (image, metadata) = try WindowsImageDecoder.decode(
-                url: url, maxDimension: maxDimension, rawSourceOrientation: orientation)
+                url: url, maxDimension: maxDimension, rawSourceOrientation: orientation,
+                legacyDNGPreview: legacyDNGPreview)
             return DecodedScan(image, metadata: metadata, input: StudioGeometry.isRAW(url)
                 ? .raw(lensCorrection: false, preview: true) : .scan)
         } catch is CancellationError {
@@ -70,7 +76,17 @@ package struct WindowsScanExporter: ScanExporter {
                                        version: version, sourceURL: sourceURL)
     }
 
+    package func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) throws {
+        try WindowsImageEncoder.writeSequence(pixels, to: file, recipe: recipe)
+    }
+
     package func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data {
         try WindowsImageEncoder.jpeg(raster, quality: quality)
+    }
+}
+
+extension WindowsScanDecoder: ExportProofDecoder {
+    package func proof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, LinearImage) {
+        try WindowsImageDecoder.proof(jpeg, x: x, y: y)
     }
 }

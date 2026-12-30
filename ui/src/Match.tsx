@@ -3,7 +3,7 @@ import { GuideLink } from './Guide'
 import { upload } from './bridge/client'
 import type { MatchFrameState } from './bridge/generated/studio'
 import { B, Check, Sheet, Slider } from './design/Controls'
-import { t } from './i18n'
+import { studioText, t, toolSummary } from './i18n'
 import { client, command, useAssets, useUI } from './store'
 import s from './Match.module.css'
 
@@ -41,7 +41,7 @@ export function Match() {
             />
           )}
           <span className={'grow ' + s.summary} role="status">
-            {session.summary}
+            {toolSummary(session)}
           </span>
           <B
             data-feature="match.apply"
@@ -92,7 +92,8 @@ export function Match() {
 }
 
 function Frame({ frame, name, strength }: { frame: MatchFrameState; name: string; strength: number }) {
-  const { status, label, picture } = frame,
+  const { status, picture } = frame,
+    label = frame.labelParts ? studioText(frame.labelParts) : frame.label,
     note = status === 'light' ? t('match.status.light') : ''
   return (
     <div

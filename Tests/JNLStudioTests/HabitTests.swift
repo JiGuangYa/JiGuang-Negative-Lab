@@ -182,20 +182,203 @@ struct HabitTests {
     @Test func holdingTheOriginalKeyShowsItOnlyWhileItIsDown() async throws {
         let library = try await DarkroomLibrary()
         defer { library.close() }
-        let store = library.store
+        let store = library.store, clock = TestInputClock(store)
         // A tap switches and stays.
         #expect(store.routeShortcut("\\") && store.isShowingOriginal)
+        clock.advance(.milliseconds(349))
         #expect(store.routeShortcutRelease("\\") && store.isShowingOriginal)
         store.routeShortcut("\\")
         store.routeShortcutRelease("\\")
         #expect(!store.isShowingOriginal)
         // Held: key repeats do not flicker, the release returns.
         store.routeShortcut("\\")
-        try await Task.sleep(for: LibraryStore.holdDuration + .milliseconds(60))
+        clock.advance(LibraryStore.holdDuration + .milliseconds(60))
         #expect(store.routeShortcut("\\", repeating: true) && store.isShowingOriginal)
         store.routeShortcutRelease("\\")
         #expect(!store.isShowingOriginal)
+        // Exactly 350 ms is a hold, even without a repeat.
+        #expect(store.routeShortcut("\\") && store.isShowingOriginal)
+        clock.advance(.milliseconds(350))
+        #expect(store.routeShortcutRelease("\\") && !store.isShowingOriginal)
         try await library.settle()
+    }
+
+    @Test func theOriginalKeyHasTheSameCutoffInTheLightbox() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store)
+        store.openLightbox()
+        #expect(store.routeShortcut("\\") && store.lightbox?.showsOriginal == true)
+        clock.advance(.milliseconds(349))
+        #expect(store.routeShortcutRelease("\\") && store.lightbox?.showsOriginal == true)
+        #expect(store.routeShortcut("\\") && store.lightbox?.showsOriginal == false)
+        clock.advance(.milliseconds(350))
+        #expect(store.routeShortcutRelease("\\") && store.lightbox?.showsOriginal == true)
+        store.closeLightbox()
+    }
+
+    private func waitForRender(_ gate: RenderPause) async throws {
+        let deadline = ContinuousClock.now + .seconds(15)
+        while !gate.isWaiting {
+            try #require(ContinuousClock.now < deadline)
+            await Task.yield()
+        }
+    }
+
+    @Test(arguments: [349, 350])
+    func theOriginalKeyReturnsDuringDecode(_ milliseconds: Int) async throws {
+        let library = try await DarkroomLibrary { $0[0].isLocked = milliseconds == 349 }
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store), gate = RenderPause()
+        defer { gate.resume() }
+        let photo = library.asset, steps = store.editPosition
+        TestEngine.$beforePreview.withValue({ await gate.pause() }) {
+            #expect(store.routeShortcut("\\") && store.isShowingOriginal)
+        }
+        try await waitForRender(gate)
+        try #require(store.isRendering && store.isShowingOriginal)
+        let late = try #require(store.previewTask)
+        #expect(!store.canPerform(.compare) && store.canPerform(.compare, source: .keyboard))
+        clock.advance(.milliseconds(milliseconds))
+        #expect(store.routeShortcutRelease("\\"))
+        if milliseconds == 349 {
+            try #require(store.isShowingOriginal)
+            #expect(store.routeShortcut("\\") && store.routeShortcutRelease("\\"))
+        }
+        #expect(!store.isShowingOriginal)
+        try #require(late.isCancelled)
+        await store.awaitPreview()
+        let developed = try #require(store.previewImage)
+        gate.resume()
+        await late.value
+        #expect(store.previewImage === developed && !store.renderedPreviewGeometry.isOriginal && !store.isShowingOriginal)
+        #expect(library.asset == photo && store.editPosition == steps)
+    }
+
+    @Test func aRefusedOriginalPressCannotToggleOnRelease() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store), gate = RenderPause()
+        defer { gate.resume() }
+        TestEngine.$beforePreview.withValue({ await gate.pause() }) { store.setExposure(0.5) }
+        try await waitForRender(gate)
+        #expect(!store.canPerform(.compare, source: .keyboard))
+        store.routeShortcut("\\")
+        #expect(!store.isShowingOriginal)
+        gate.resume()
+        await store.awaitPreview()
+        clock.advance(.milliseconds(350))
+        #expect(!store.routeShortcutRelease("\\") && !store.isShowingOriginal)
+    }
+
+    @Test func theOriginalKeyNeedsAPhotoAndKeepsAnOfflineScanOffline() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store), photo = library.asset
+        store.clearSelection()
+        #expect(!store.canPerform(.compare) && !store.canPerform(.compare, source: .keyboard))
+        #expect(store.routeShortcut("\\") && store.statusNotice.parts.first?.key == "studio.selectFirst")
+        await store.selectAsset(photo.id)
+        clock.advance(.milliseconds(350))
+        #expect(!store.routeShortcutRelease("\\") && !store.isShowingOriginal)
+
+        try FileManager.default.removeItem(at: photo.url)
+        store.refreshSourceAvailability()
+        #expect(!store.canPerform(.compare))
+        #expect(store.routeShortcut("\\"))
+        await store.awaitPreview()
+        clock.advance(.milliseconds(350))
+        store.routeShortcutRelease("\\")
+        #expect(!store.isShowingOriginal && store.statusNotice.parts.first?.key == "studio.offline")
+    }
+
+    @Test func theOriginalKeyReturnsToTheSideItStartedOn() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store), gate = RenderPause()
+        defer { gate.resume() }
+        #expect(store.routeShortcut("\\") && store.routeShortcutRelease("\\"))
+        await store.awaitPreview()
+        try #require(store.renderedPreviewGeometry.isOriginal)
+        TestEngine.$beforePreview.withValue({ await gate.pause() }) {
+            #expect(store.routeShortcut("\\") && !store.isShowingOriginal)
+        }
+        try await waitForRender(gate)
+        let late = try #require(store.previewTask)
+        clock.advance(.milliseconds(350))
+        #expect(store.routeShortcutRelease("\\") && store.isShowingOriginal)
+        gate.resume()
+        await late.value
+        await store.awaitPreview()
+        #expect(store.renderedPreviewGeometry.isOriginal)
+    }
+
+    @Test func losingFocusReleasesTheOriginalKeyOnce() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store)
+        #expect(store.routeShortcut("\\") && store.isShowingOriginal)
+        clock.advance(.milliseconds(350))
+        store.dropOriginalHold()
+        #expect(!store.isShowingOriginal && !store.routeShortcutRelease("\\"))
+        await store.awaitPreview()
+        #expect(!store.renderedPreviewGeometry.isOriginal)
+    }
+
+    @Test func theOriginalKeyStaysWithItsPhotoAndView() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store)
+        #expect(store.routeShortcut("\\") && store.isShowingOriginal)
+        let next = store.filteredAssets[1].id
+        await store.selectAsset(next)
+        clock.advance(.milliseconds(350))
+        store.routeShortcutRelease("\\")
+        #expect(store.selectedAssetID == next && !store.isShowingOriginal)
+
+        store.beginComparison(.sideBySide)
+        #expect(store.routeShortcut("\\") && store.comparison?.isSwapped == true)
+        clock.advance(.milliseconds(350))
+        #expect(store.routeShortcutRelease("\\") && store.comparison?.isSwapped == false)
+        #expect(store.routeShortcut("\\") && store.comparison?.isSwapped == true)
+        store.endComparison()
+        clock.advance(.milliseconds(350))
+        store.routeShortcutRelease("\\")
+        #expect(!store.isShowingOriginal && store.comparison == nil)
+
+        store.openLightbox()
+        #expect(store.routeShortcut("\\") && store.lightbox?.showsOriginal == true)
+        store.closeLightbox()
+        clock.advance(.milliseconds(350))
+        store.routeShortcutRelease("\\")
+        #expect(!store.isShowingOriginal && store.lightbox == nil)
+    }
+
+    @Test func reopeningTheSameComparisonDoesNotReviveAHold() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store)
+        store.beginComparison(.sideBySide)
+        #expect(store.routeShortcut("\\") && store.routeShortcutRelease("\\"))
+        #expect(store.comparison?.isSwapped == true)
+        #expect(store.routeShortcut("\\") && store.comparison?.isSwapped == false)
+        store.endComparison()
+        store.beginComparison(.sideBySide)
+        clock.advance(.milliseconds(350))
+        store.routeShortcutRelease("\\")
+        #expect(store.comparison?.isSwapped == false)
+        store.endComparison()
+
+        store.openLightbox()
+        #expect(store.routeShortcut("\\") && store.routeShortcutRelease("\\"))
+        #expect(store.lightbox?.showsOriginal == true)
+        #expect(store.routeShortcut("\\") && store.lightbox?.showsOriginal == false)
+        store.closeLightbox()
+        store.openLightbox()
+        clock.advance(.milliseconds(350))
+        store.routeShortcutRelease("\\")
+        #expect(store.lightbox?.showsOriginal == false)
+        store.closeLightbox()
     }
 
     @Test func aHeldLetterDoesNotFlickerItsTool() async throws {

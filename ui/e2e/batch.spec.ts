@@ -6,7 +6,7 @@ const status = (page: Page, text: string) => page.getByRole('status').filter({ h
 const developMenu = (page: Page) => page.locator('nav button').nth(5).click()
 
 test('one command develops all selected photos and says how many', async ({ page }) => {
-  await load(page, 'lang=en')
+  await load(page, 'lang=en', 'paused')
   const convert = feature(page, 'edit.convert')
   await expect(convert).toHaveText('Convert')
   // Whatever is selected, the button names the photos that change.
@@ -22,6 +22,7 @@ test('one command develops all selected photos and says how many', async ({ page
   await page.keyboard.press('Escape')
   await convert.click()
   await expect(feature(page, 'batch.progress')).toBeVisible()
+  await page.clock.resume()
   await expect(status(page, 'as they were')).toBeVisible({ timeout: 20000 })
   await expect(convert).toHaveText('Convert')
   // Nothing is left: only measuring again, and only on request.
@@ -55,7 +56,7 @@ test('two selected photos leave the rest of the roll alone', async ({ page }) =>
 
 test('a photo that is done can be edited while the batch goes on', async ({ page }) => {
   // The photo in view comes first, the others take a while.
-  await load(page, 'lang=en&batch=1500')
+  await load(page, 'lang=en&batch=1500', 'paused')
   const exposure = feature(page, 'inspector.develop.exposure').locator('input[type=range]')
   await page.keyboard.press('Control+Shift+n')
   await expect(feature(page, 'batch.progress')).toBeVisible()
@@ -63,6 +64,7 @@ test('a photo that is done can be edited while the batch goes on', async ({ page
   const before = await exposure.inputValue()
   await exposure.fill('1')
   await expect(feature(page, 'edit.undo')).toBeEnabled()
+  await page.clock.runFor(2 * 1500)
   // Undo takes back the slider, and the batch does not notice.
   await expect(feature(page, 'batch.progress')).toContainText('2 / 4', { timeout: 8000 })
   await page.keyboard.press('Control+z')
@@ -75,6 +77,7 @@ test('a photo that is done can be edited while the batch goes on', async ({ page
   await last.click()
   await expect(feature(page, 'inspector.waiting')).toBeVisible()
   await expect(exposure).toBeDisabled()
+  await page.clock.resume()
   await expect(feature(page, 'inspector.waiting')).toHaveCount(0, { timeout: 8000 })
   await expect(exposure).toBeEnabled()
   const other = await exposure.inputValue()
@@ -88,8 +91,9 @@ test('a photo that is done can be edited while the batch goes on', async ({ page
 })
 
 test('undoing the batch while it runs ends it', async ({ page }) => {
-  await load(page, 'lang=en&batch=1200')
+  await load(page, 'lang=en&batch=1200', 'paused')
   await page.keyboard.press('Control+Shift+n')
+  await page.clock.runFor(1200)
   await expect(feature(page, 'batch.progress')).toContainText('1 / 4', { timeout: 6000 })
   await page.keyboard.press('Control+z')
   await expect(feature(page, 'batch.progress')).toHaveCount(0)

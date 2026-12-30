@@ -47,7 +47,7 @@ package struct StudioMenu: Identifiable, Sendable {
         ]),
         .init(id: .edit, sections: [
             [.command(.undo), .command(.redo)],
-            [.command(.copyPhotos)],
+            [.command(.copyPhotos), .command(.composeFrames)],
             [.command(.copy), .command(.paste), .command(.selectivePaste), .command(.reuse)],
             [.command(.search), .submenu(.rollList, [[.command(.filterRolls)], RollGrouping.allCases.map { .command(.groupRolls($0)) }])],
         ]),
@@ -65,7 +65,7 @@ package struct StudioMenu: Identifiable, Sendable {
         ]),
         .init(id: .roll, sections: [
             [.roll(.importRoll),
-             .submenu(.copyStand, [[.roll(.tether), .command(.scanRigs)], [.command(.stitch)], [.command(.retakes), .command(.lightCheck), .command(.fixedDust)]]),
+             .submenu(.copyStand, [[.roll(.tether), .command(.scanRigs)], [.command(.stitch), .command(.threeLight), .command(.exposureBracket)], [.command(.retakes), .command(.lightCheck), .command(.fixedDust)]]),
              .submenu(.orientation, [[.choices(.orientations)]]),
              .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsBlackAndWhite), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
             [.roll(.convertRoll), .command(.levelRoll),

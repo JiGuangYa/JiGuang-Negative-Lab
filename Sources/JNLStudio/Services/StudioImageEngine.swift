@@ -17,6 +17,14 @@ package final class StudioImage: Sendable {
     }
 }
 
+/// Platform CMM hook used by the portable bridge engine. Windows supplies a
+/// Little CMS adapter; macOS supplies the ColorSync implementation on its
+/// native image engine.
+package protocol StudioSoftProofAdapter: Sendable {
+    func render(_ image: StudioImage, profile: Data, intent: SoftProofIntent,
+                gamutWarning: Bool) throws -> StudioImage
+}
+
 /// The shared import and relink algorithms require just these two operations.
 package protocol StudioSourceReader: Sendable {
     func metadata(for url: URL) async -> ImageMetadata
@@ -36,9 +44,16 @@ package protocol StudioPrinter: Sendable {
 }
 
 package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
+    /// Applies an ICC printer/paper soft proof to a completed preview. The
+    /// adapter owns the platform CMM, and this operation is never used by
+    /// thumbnails, exports or print payloads.
+    func softProof(
+        _ image: StudioImage, profile: Data, intent: SoftProofIntent, gamutWarning: Bool
+    ) throws -> StudioImage
     /// Reads the film edge around the frame of a scan, in full resolution.
     func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+        for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
+        progress: @Sendable (Double) -> Void
     ) async throws -> FilmEdgeDetector.SourceMeasurement
     func thumbnail(
         for asset: FilmAsset,
@@ -147,6 +162,8 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         recipe: ExportRecipe,
         metadata: ExportMetadata?
     ) async throws -> Bool
+    /// A colour-managed, unscaled region from a completed JPEG.
+    func readExportProof(_ jpeg: Data, x: Double, y: Double) async throws -> (ExportProofCrop, StudioImage)
     func suggestHealSource(
         for asset: FilmAsset,
         spot: HealSpot,
@@ -166,11 +183,22 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
     /// The whole scan at full size in linear light, evened out by the flat
     /// field and nothing else, for joining it with others. Kept in `file`.
     func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot
+    /// The untouched scene-linear scan for an exposure bracket. Unlike a
+    /// developed preview this retains float headroom and clipping evidence.
+    func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> ExposureBracketShot
+    /// A colour-managed channel of the full, undeveloped scan, top row first.
+    func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> SameViewPlane
     /// The most pixels a scan may have to be opened on this computer.
     var largestScan: Int? { get }
 }
 
 package extension StudioImageEngine {
+    func softProof(
+        _ image: StudioImage, profile: Data, intent: SoftProofIntent, gamutWarning: Bool
+    ) throws -> StudioImage {
+        throw SoftProofError.unsupportedAdapter
+    }
+
     /// Runs one of the calls that make a finished picture with the film edge
     /// that belongs around it. All others show the photo on its own.
     func mounting<Value>(
@@ -180,6 +208,18 @@ package extension StudioImageEngine {
     }
 
     var largestScan: Int? { nil }
+
+    func readExportProof(_ jpeg: Data, x: Double, y: Double) async throws -> (ExportProofCrop, StudioImage) {
+        throw ExportProofFailure.failed
+    }
+
+    func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> SameViewPlane {
+        throw SameViewProblem.partial
+    }
+
+    func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> ExposureBracketShot {
+        throw ExposureBracketProblem.partial
+    }
 
     func page(
         for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,

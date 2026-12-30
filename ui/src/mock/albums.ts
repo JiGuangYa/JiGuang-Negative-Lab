@@ -46,7 +46,7 @@ export function matcher(album: SmartAlbum, missing: Set<string>, recipe?: Export
     const test = ({ field, comparison, value }: SmartAlbumRule) => {
       const found = {
         rating: a.rating, colorLabel: String(a.colorLabel), iso: r.ratedISO, stock: r.filmStock, camera: r.filmCamera,
-        lens: a.record?.lens ?? r.filmLens, roll: r.name, place: a.record?.place, keyword: (a.keywords ?? []).join('\n'), filename: a.filename,
+        lens: a.record?.lens ?? r.filmLens, roll: r.name, place: a.record?.place ?? a.record?.trackPlace, keyword: (a.keywords ?? []).join('\n'), filename: a.filename,
         date: a.record?.exposedAt, note: [a.record?.note, r.rollNotes].filter(Boolean).join('\n'),
         sleeve: r.processing?.sleeve, developer: r.processing?.developer, lab: r.processing?.lab, developed: r.processing?.date,
         push: r.processing?.push,
@@ -86,7 +86,7 @@ export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean, le
     lens: rolls.flatMap((r) => [r.filmLens, ...r.assets.map((a) => a.record?.lens)]),
     sleeve: rolls.map((r) => r.processing?.sleeve), developer: rolls.map((r) => r.processing?.developer),
     lab: rolls.map((r) => r.processing?.lab),
-    place: rolls.flatMap((r) => r.assets.map((a) => a.record?.place)),
+    place: rolls.flatMap((r) => r.assets.map((a) => a.record?.place ?? a.record?.trackPlace)),
   }
   return {
     album,

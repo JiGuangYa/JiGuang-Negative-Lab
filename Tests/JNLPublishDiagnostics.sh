@@ -16,6 +16,10 @@ grep -q '^if .*check_only' scripts/check-local-update.sh
 chmod +x scripts/check-local-update.sh
 cp -R "$project_dir/Sources/JNLApp/Kernels" Sources/JNLApp/
 cp "$project_dir/Support/Info.plist" Support/
+# build-app.sh checks the pinned encoder archive before it compiles.
+mkdir -p Vendor/AVIF/macos-arm64
+cp "$project_dir/Vendor/AVIF/macos-arm64/libavif.a" Vendor/AVIF/macos-arm64/
+cp -R "$project_dir/Support/AVIF-Licenses" Support/
 # The app build puts the four languages into the bundle with Node.
 cp -R "$project_dir/scripts/lib" "$project_dir/scripts/localize-mac.mjs" scripts/
 cp -R "$project_dir/Support/Localization" Support/

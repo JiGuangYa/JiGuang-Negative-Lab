@@ -6,9 +6,10 @@ import JNLCore
 package enum StudioOptions {
     package static let cropRatios = CropAspectPreset.allCases
     package static let paperRatios = cropRatios.filter { $0.gate == nil }
-    package static let exportPictures = ExportPicture.allCases
+    package static let exportPictures = OutputPicture.allCases
     package static let formats = ExportFileFormat.allCases
     package static let bitDepths = ExportBitDepth.allCases
+    package static let avifBitDepths = [8, 10]
     package static let colorSpaces = ExportColorSpace.allCases
     package static let longEdges = ExportRecipe.longEdgePresets
     package static let printUnits = PrintLengthUnit.allCases
@@ -67,7 +68,10 @@ package enum StudioOptions {
 
 package extension ExportRecipe {
     var usesJPEGQuality: Bool { format == .jpeg }
-    var allowsDepthSelection: Bool { !usesJPEGQuality }
+    var usesAVIFQuality: Bool { format == .avif }
+    var usesQuality: Bool { usesJPEGQuality || usesAVIFQuality }
+    var allowsDepthSelection: Bool { format != .jpeg }
+    var allowsAVIFDepthSelection: Bool { format == .avif }
     var qualityText: String { "\(Int((jpegQuality * 100).rounded()))%" }
 
     var editableTemplate: String {
@@ -154,6 +158,7 @@ package extension ExportFileFormat {
         switch self {
         case .jpeg: "JPEG"
         case .tiff: "TIFF"
+        case .avif: "AVIF"
         }
     }
 }
@@ -172,12 +177,28 @@ package extension ExportColorSpace {
     }
 }
 
+/// Presentation choices are separate from the two legacy stored enums.
+package enum OutputPicture: String, CaseIterable, Sendable {
+    case finished, flatMaster, linearDNG
+}
+
 package extension ExportRecipe {
+    var outputPicture: OutputPicture {
+        get { isLinearDNG ? .linearDNG : isFlatMaster ? .flatMaster : .finished }
+        set {
+            linearDNG = newValue == .linearDNG ? true : nil
+            picture = newValue == .flatMaster ? .flatMaster : nil
+        }
+    }
+
     var summary: String { summary(resolved: false) }
 
     func summary(resolved: Bool) -> String {
-        let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
+        let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : format == .avif ? " · \(resolvedAVIFBitDepth)-bit" : ""
         let size = normalized.printSize.map { " · " + $0.title } ?? normalized.maxLongEdge.map { L10n.text(" · 长边 %@ px", $0) } ?? ""
+        if isLinearDNG {
+            return L10n.catalogueTitle("windows.export.linearDNG", fallback: "线性负片 DNG") + " · 16-bit" + size
+        }
         if isFlatMaster {
             return L10n.catalogueTitle("windows.export.flatMaster", fallback: "平光母片") + " · TIFF · 16-bit" + size
         }

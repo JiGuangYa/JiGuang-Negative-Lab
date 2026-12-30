@@ -7,17 +7,29 @@ import JNLStudio
 /// A nil dimension requires native resolution. Metadata always describes the original.
 package protocol ScanDecoder: Sendable {
     func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan
+    func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?,
+                legacyDNGPreview: Bool) throws -> DecodedScan
     /// The most pixels a scan may have, if there is a limit.
     var largestScan: Int? { get }
 }
 
 package extension ScanDecoder {
     var largestScan: Int? { nil }
+
+    func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?,
+                legacyDNGPreview: Bool) throws -> DecodedScan {
+        try decode(url, orientation: orientation, maxDimension: maxDimension)
+    }
 }
 
 /// A decoder with a header-only path can import a roll without demosaicing it.
 package protocol ScanHeaderReader: ScanDecoder {
     func metadata(for url: URL) throws -> ImageMetadata
+}
+
+/// Native-size top-first JPEG rectangle, using its embedded profile.
+package protocol ExportProofDecoder: ScanDecoder {
+    func proof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, LinearImage)
 }
 
 package struct DecodedScan: Sendable {
@@ -37,11 +49,22 @@ package struct DecodedScan: Sendable {
 package protocol ScanExporter: Sendable {
     func export(_ request: RenderRequest, to file: URL, recipe: ExportRecipe,
                 metadata: ExportMetadata?, sourceURL: URL) throws -> Bool
+    func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) throws
     /// A baseline picture; profile and resolution are added afterwards.
     func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data
 }
 
 package extension ScanExporter {
+    func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) throws {
+        guard let target = self as? any ScanEncoder else { throw RenderError.invalidSettings }
+        _ = try target.encode(to: file, recipe: recipe, metadata: nil) { consume in
+            for y in stride(from: 0, to: pixels.height, by: 64) {
+                try Task.checkCancellation()
+                try consume(y, RenderedPixels(pixels, colorSpace: recipe.colorSpace, rows: y..<min(y + 64, pixels.height)))
+            }
+        }
+    }
+
     func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data { throw RenderError.invalidSettings }
 }
 
@@ -58,6 +81,13 @@ package extension ScanEncoder {
         let output = recipe.forOutput(request.adjustments, isConverted: request.isConverted && !request.isSlide, hasColorLook: request.colorLook != nil)
         var input = request
         input.target = .export(output)
+        if output.isLinearDNG {
+            return try LinearDNG.write(to: file, source: sourceURL, recipe: output, metadata: metadata) { append in
+                try Renderer.streamExport(input) { y, tile in
+                    try append(y, tile.width, tile.height, tile.data)
+                }
+            }
+        }
         return try encode(to: file, recipe: output, metadata: metadata) { consume in
             try Renderer.streamExport(input, consume)
         }
@@ -116,14 +146,15 @@ private actor ScanCache {
     private func read(_ asset: FilmAsset, edge: Int?, draft: Bool = false, retain: Bool = true) throws -> DecodedScan {
         try Task.checkCancellation()
         guard let key = PreviewSourceIdentity(asset) else { throw ImagePipelineError.unsupportedImage(asset.url) }
-        if !matches(key) { current = nil }
+        if !matches(key) || current?.key.legacyDNGPreview != key.legacyDNGPreview { current = nil }
         // A draft only lives for a gesture. Never evict a settled preview
         // for a 320 px drag, or accept draft pixels for the refinement.
         if draft, let current { return current.scan }
         let limit = try edge.flatMap { try decodeLimit($0, asset: asset) }
         if let current, current.limit == limit { return current.scan }
         current = nil
-        let scan = try decoder.decode(asset.url, orientation: asset.rawSourceOrientation, maxDimension: limit)
+        let scan = try decoder.decode(asset.url, orientation: asset.rawSourceOrientation, maxDimension: limit,
+                                      legacyDNGPreview: key.legacyDNGPreview)
         guard PreviewSourceIdentity(asset) == key else { throw ImagePipelineError.colorCheckerPreviewChanged }
         let bytes = scan.image.pixels.count * 16 + (scan.image.infrared?.count ?? 0) * 4
         if retain && bytes <= 512 * 1024 * 1024 { current = (key, limit, scan) }
@@ -227,41 +258,48 @@ extension RenderedPixels {
     var studioImage: StudioImage { StudioImage(width: width, height: height, storage: self) }
 }
 
-package final class PortableEngine: StudioImageEngine {
+package final class PortableEngine: SequenceEngine {
     private let cache: ScanCache
     private let thumbnails: ScanCache
     private let encoder: any ScanExporter
+    private let proofDecoder: (any ExportProofDecoder)?
     private let text: (any TextRasterizer)?
+    private let softProofAdapter: (any StudioSoftProofAdapter)?
     package let largestScan: Int?
 
-    package init(decoder: any ScanDecoder, encoder: any ScanExporter, text: (any TextRasterizer)? = nil) {
+    package init(decoder: any ScanDecoder, encoder: any ScanExporter, text: (any TextRasterizer)? = nil,
+                 softProofAdapter: (any StudioSoftProofAdapter)? = nil) {
         self.text = text
+        self.softProofAdapter = softProofAdapter
         largestScan = decoder.largestScan
         cache = ScanCache(decoder)
         thumbnails = ScanCache(decoder)
         self.encoder = encoder
+        proofDecoder = decoder as? any ExportProofDecoder
+    }
+
+    package func softProof(
+        _ image: StudioImage, profile: Data, intent: SoftProofIntent, gamutWarning: Bool
+    ) throws -> StudioImage {
+        guard let softProofAdapter else { throw SoftProofError.unsupportedAdapter }
+        return try softProofAdapter.render(image, profile: profile, intent: intent, gamutWarning: gamutWarning)
     }
 
     package func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+        for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
+        progress: @Sendable (Double) -> Void = { _ in }
     ) async throws -> FilmEdgeDetector.SourceMeasurement {
         let request = try await cache.request(asset, nil, nil, nil, nil, keeping: false)
         try Task.checkCancellation()
         let image = request.source
-        var rgba = [Float](repeating: 0, count: image.pixels.count * 4)
-        for (index, pixel) in image.pixels.enumerated() {
-            let offset = index * 4
-            rgba[offset] = pixel.x
-            rgba[offset + 1] = pixel.y
-            rgba[offset + 2] = pixel.z
-            rgba[offset + 3] = pixel.w
+        progress(0.6)
+        return try image.pixels.withUnsafeBytes { bytes in
+            try FilmEdgeDetector.measureSource(
+                buffer: bytes.bindMemory(to: Float.self), width: image.width, height: image.height,
+                aperture: aperture, assetID: asset.id, fingerprint: asset.filmEdgeFingerprint,
+                isSlide: asset.isSlide == true, format: format
+            )
         }
-        return try FilmEdgeDetector.measureSource(
-            rgba: rgba, width: image.width, height: image.height, aperture: aperture,
-            assetID: asset.id, fingerprint: asset.filmEdgeFingerprint,
-            isSlide: asset.isSlide == true, is35mmFullFrame: true, isInsideRoll: true,
-            minimumLongEdge: minimumLongEdge
-        )
     }
 
     package func metadata(for url: URL) async -> ImageMetadata {
@@ -444,10 +482,17 @@ package final class PortableEngine: StudioImageEngine {
         return .init(image: frame.image.studioImage, segmentation: frame.segmentation, rawCoordinates: coordinates)
     }
 
+    package func readExportProof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, StudioImage) {
+        guard let proofDecoder else { throw ExportProofFailure.failed }
+        let (crop, tile) = try proofDecoder.proof(jpeg, x: x, y: y)
+        try Task.checkCancellation()
+        return try (crop, RenderedPixels(exportProof: tile).studioImage)
+    }
+
     package func export(asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
                         rollDensityReference: RollDensityReference?, to destination: URL, recipe: ExportRecipe,
                         metadata: ExportMetadata?) async throws -> Bool {
-        if recipe.isFlatMaster && !asset.canExportMaster { throw RenderError.invalidSettings }
+        if recipe.isNegativeMaster && !asset.canExportMaster { throw RenderError.invalidSettings }
         let settings = recipe.normalized
         var input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference, .export(settings))
         input.frameLines = settings.captionLines(metadata)
@@ -455,9 +500,38 @@ package final class PortableEngine: StudioImageEngine {
         return try encoder.export(input, to: destination, recipe: settings, metadata: metadata, sourceURL: asset.url)
     }
 
+    package func sequenceFrame(_ input: SequenceInput, recipe: ExportRecipe) async throws -> SequencePixels {
+        let request = try await request(input.asset, input.flat, input.look, input.reference, .export(recipe.normalized))
+        let result = try Renderer.render(request)
+        if let step = result.info.missingStep { throw ImagePipelineError.missingRenderStep(step) }
+        let tile = result.image
+        return try SequencePixels(width: tile.width, height: tile.height, depth: tile.bitDepth, data: tile.data)
+    }
+
+    package func sequenceColor(_ srgb: RGBValue, in space: ExportColorSpace) throws -> RGBValue {
+        let rgb = SIMD3(RGBColor.decode(Float(srgb.red)), RGBColor.decode(Float(srgb.green)), RGBColor.decode(Float(srgb.blue)))
+        let output = RGBColor.fromLinearSRGB(rgb, to: space)
+        func encode(_ v: Float) -> Double { Double(RGBColor.encode(v, space: space)) }
+        return RGBValue(red: encode(output.x), green: encode(output.y), blue: encode(output.z))
+    }
+
+    package func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) async throws {
+        try encoder.writeSequence(pixels, to: file, recipe: recipe)
+    }
+
     package func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot {
         let input = try await cache.request(asset, flatFieldProfile, keeping: false)
         return try Renderer.stitchShot(input, in: file)
+    }
+
+    package func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> ExposureBracketShot {
+        let input = try await cache.request(asset, flatFieldProfile, keeping: false)
+        return try Renderer.exposureBracketShot(input, in: file)
+    }
+
+    package func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> SameViewPlane {
+        let input = try await cache.request(asset, flatFieldProfile, keeping: false)
+        return try Renderer.lightPlane(input, channel: channel, in: file)
     }
 
     package func suggestHealSource(for asset: FilmAsset, spot: HealSpot, otherSpots: [HealSpot],

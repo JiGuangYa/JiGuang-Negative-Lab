@@ -172,7 +172,7 @@ package extension LibraryStore {
         if source != nil, let reason = hold(on: keep) { return statusNotice = reason }
         let others = photos.map(\.id).filter { $0 != keep }
         let trashed = changeable(others, orSay: true), left = leftAlone(of: others)
-        guard !trashed.isEmpty, registerUndo(title, changing: trashed + (source == nil ? [] : [keep])) else { return }
+        guard !trashed.isEmpty, registerUndo(.init("retake.trash", fallback: title), changing: trashed + (source == nil ? [] : [keep])) else { return }
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         finishSpatialEditing(silent: true)

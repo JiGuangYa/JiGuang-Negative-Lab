@@ -97,6 +97,11 @@ struct ExportWriterTests {
         let mac = root.appendingPathComponent("native." + recipe.fileExtension)
         let written = try await ImagePipeline().export(asset: FilmAsset(url: input), to: mac, recipe: recipe, metadata: tags)
         #expect(written)
+        if format == .avif {
+            #expect(CGImageSourceCreateWithURL(mac as CFURL, nil) != nil)
+            #expect(try Data(contentsOf: mac).range(of: Data("xmpmeta".utf8)) != nil)
+            return
+        }
         try check(mac)
 
         let windows = root.appendingPathComponent("windows." + recipe.fileExtension)

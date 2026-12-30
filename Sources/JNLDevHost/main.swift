@@ -34,10 +34,14 @@ final class DevHost {
         platform.startPrinting = { _ in PaperBin() }
         return platform
     }
-    lazy var platform = WebPlatform(environment: environment, root: root, defaults: defaults,
-        choose: { [weak self] panel in
-            self?.pick(panel.webPicker.kind).map { URL(fileURLWithPath: $0) } ?? []
-        }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: { })
+    lazy var platform: WebPlatform = {
+        let value = WebPlatform(environment: environment, root: root, defaults: defaults,
+            choose: { [weak self] panel in
+                self?.pick(panel.webPicker.kind).map { URL(fileURLWithPath: $0) } ?? []
+            }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: { })
+        value.videoEncoder = AVFoundationVideoEncoder()
+        return value
+    }()
     lazy var bridge = StudioBridge(platform: sharingPlatform, version: environment["JNL_VERSION"] ?? "dev",
         updater: offlineUpdates?.controller(),
         installOnQuit: { [offlineUpdates] in offlineUpdates?.installOnQuit($0) },
@@ -49,7 +53,7 @@ final class DevHost {
             let header: [String: Any] = [
                 "v": bridgeVersion, "kind": "pixels", "bufferId": UUID().uuidString,
                 "width": pixels.width, "height": pixels.height, "rowBytes": pixels.rowBytes,
-                "format": "rgba8", "colorSpace": "display-p3", "purpose": request.purpose, "revision": request.revision
+                "format": "rgba8", "colorSpace": request.previewColorSpace, "purpose": request.purpose, "revision": request.revision
             ]
             let json = try JSONSerialization.data(withJSONObject: header)
             var bytes = withUnsafeBytes(of: UInt32(json.count).littleEndian) { Data($0) }

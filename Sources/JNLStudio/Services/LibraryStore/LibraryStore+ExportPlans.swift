@@ -18,7 +18,7 @@ package struct ExportPlan: Codable, Equatable, Identifiable, Sendable {
     /// Reads the same in every language.
     package static func suggestedName(for recipe: ExportRecipe) -> String {
         let recipe = recipe.normalized
-        var parts = [recipe.format.rawValue.uppercased()]
+        var parts = [recipe.isLinearDNG ? "DNG" : recipe.format.rawValue.uppercased()]
         if recipe.isFlatMaster { parts.insert(L10n.catalogueTitle("windows.export.flatMaster", fallback: "平光母片"), at: 0) }
         if recipe.format == .tiff { parts.append("\(recipe.bitDepth.rawValue)-bit") }
         if let edge = recipe.maxLongEdge { parts.append("\(edge) px") }
@@ -119,13 +119,13 @@ package extension LibraryStore {
     }
 
     internal func masterPlanCount(for recipe: ExportRecipe) -> Int {
-        (recipe.isFlatMaster ? 1 : 0) + exportPlans.active.filter { $0.recipe.isFlatMaster }.count
+        (recipe.isNegativeMaster ? 1 : 0) + exportPlans.active.filter { $0.recipe.isNegativeMaster }.count
     }
 
     /// Count each photo once, even if several plans request a master.
-    func skippedMasterCount(for recipe: ExportRecipe) -> Int {
+    func skippedMasterCount(for recipe: ExportRecipe, in photos: [FilmAsset]? = nil) -> Int {
         guard masterPlanCount(for: recipe) > 0 else { return 0 }
-        return exportDraftAssets.count { !$0.canExportMaster }
+        return (photos ?? exportDraftAssets).count { !$0.canExportMaster }
     }
 
     func selectExportPlan(_ id: UUID, _ isSelected: Bool) {

@@ -1,6 +1,6 @@
 import { ScrollViewer } from './design/ScrollViewer'
 import { GuideLink } from './Guide'
-import { guidePanels } from './bridge/generated/spec'
+import { filmEdgeFormats, guidePanels } from './bridge/generated/spec'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import {
   Add12Regular,
@@ -71,6 +71,7 @@ import { MaskControls, parts, editPart } from './Mask'
 import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
+import { CopyCheckButton } from './CopyCheck'
 import { NegativePanel } from './NegativeHealth'
 import type { ClippingSummary, StudioState } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
@@ -340,6 +341,9 @@ export function Inspector() {
             </fieldset>
           </>
         )}
+        {/* Library edits are still reachable with an empty or read-only photo selection. */}
+        {a && !trash && tab === 'frame' && <CopyCheckButton />}
+        {tab === 'develop' && <EditHistory />}
       </ScrollViewer>
     </div>
   )
@@ -498,6 +502,7 @@ function Develop({ a }: Photo) {
               <div className={s.beside} title={t('inspector.develop.headroom.hint')}>
                 <Slider
                   data-feature="inspector.develop.headroom"
+                  control="whiteHeadroom"
                   value={cal?.whiteHeadroom ?? 1}
                   range={ranges.headroom}
                   reset={1}
@@ -517,6 +522,7 @@ function Develop({ a }: Photo) {
                 </small>
                 <Slider
                   data-feature="inspector.develop.strength"
+                  control="chartStrength"
                   value={(cal.crosstalkStrength ?? 1) * 100}
                   range={[0, 100, 1]}
                   reset={100}
@@ -662,26 +668,35 @@ function Develop({ a }: Photo) {
         )}
       </Group>
       </fieldset>
-      {/* Last, because it grows with every edit and would push the controls away. */}
-      <EditHistory />
     </div>
   )
 }
 function EditHistory() {
   const steps = useUI((s) => s.state.editHistory),
-    position = useUI((s) => s.state.editPosition ?? 0)
+    position = useUI((s) => s.state.editPosition ?? 0),
+    busy = useUI((s) => !!s.state.batch),
+    selected = useUI((s) => !!s.state.selectedAssetID)
+  if (!selected && !steps?.length) return null
   return (
     <div data-feature="inspector.history">
       <Group title="inspector.history">
         <div className={s.history}>
-          {steps?.slice().reverse().map((step) => (
-            <button key={step.id} className="ghost" aria-current={step.position === position}
-              data-future={step.position > position} onClick={() => command({ type: 'jumpToStep', id: step.id })}>
-              {step.position === position && <CheckmarkCircle20Filled />}
-              <span className="grow">{step.name}</span>
-              <time>{new Date((step.date + 978307200) * 1000).toLocaleTimeString(locale)}</time>
-            </button>
-          ))}
+          {busy && !!steps?.length && <small role="status">{t('studio.waitForBatch')}</small>}
+          {steps?.slice().reverse().map((step) => {
+            const name = studioText(step.nameParts)
+            const time = new Date((step.date + 978307200) * 1000).toLocaleTimeString(locale)
+            const future = step.position > position
+            return (
+              <button key={step.id} className="ghost" aria-current={step.position === position}
+                aria-label={[name, time, future && t('history.future')].filter(Boolean).join(' · ')}
+                data-tip={busy ? t('studio.waitForBatch') : name} disabled={busy}
+                data-future={future} onClick={() => command({ type: 'jumpToStep', id: step.id })}>
+                {step.position === position && <CheckmarkCircle20Filled aria-hidden />}
+                <span className="grow">{name}</span>
+                <time>{time}</time>
+              </button>
+            )
+          })}
         </div>
       </Group>
     </div>
@@ -874,6 +889,7 @@ function Color({ a }: Photo) {
         />
         <Slider
           data-feature="inspector.color.hue"
+          control="gradeHue"
           value={grading[range].hueDegrees}
           range={ranges.hue}
           track="linear-gradient(90deg,#f66,#fe8,#8d8,#8df,#88f,#f8f,#f66)"
@@ -1050,9 +1066,11 @@ function Local({ a }: Photo) {
     }
   }
   function tone(key: 'exposure' | 'contrast' | 'saturation' | 'temperature' | 'tint') {
+    const linear = key === 'exposure' && m.tone.exposureModel === 'linearV1'
     return {
       value: m.tone[key],
-      range: key === 'exposure' && m.tone.exposureModel === 'linearV1' ? ranges.localEV : ranges.highlights,
+      range: linear ? ranges.localEV : ranges.highlights,
+      control: linear ? 'localExposure' : undefined,
       change: (v: number, g?: string) => update(({ tone }) => ({ tone: { ...tone, [key]: v } }), g),
     }
   }
@@ -1178,6 +1196,7 @@ function Dust({ a }: Photo) {
     dustView = useUI((s) => !!s.dustView),
     sensitivity = useUI((s) => s.sensitivity),
     ir = useUI((s) => s.state.metadata[a.id].mayHaveInfraredChannel),
+    shortSide = useUI((s) => Math.min(s.state.metadata[a.id].pixelWidth, s.state.metadata[a.id].pixelHeight)),
     editing = useUI((s) => s.tool === 'healSpots')
   const update = (values: HealProperties, group?: string) =>
     command({ type: 'heal', assetID: a.id, action: 'properties', id, values, group })
@@ -1195,6 +1214,8 @@ function Dust({ a }: Photo) {
         </div>
         <Slider
           data-feature="heal.size"
+          control="brushRadius"
+          shortSide={shortSide}
           value={brush}
           logarithmic
           range={ranges.brush}
@@ -1261,6 +1282,8 @@ function Dust({ a }: Photo) {
             />
             <Slider
               data-feature="heal.radius"
+              control="spotRadius"
+              shortSide={shortSide}
               logarithmic
               range={ranges.radius}
               reset={brushDefault}
@@ -1323,13 +1346,22 @@ export function Ratio({ a }: Photo) {
 /** The frame whose film edge the photos of this roll are shown in. */
 function RollEdge({ roll }: { roll: FilmRoll }) {
   const edge = useUI((s) => s.state.filmEdge)
+  const missing = useUI((s) => s.state.missingOriginals)
+  const [format, setFormat] = useState<(typeof filmEdgeFormats)[number]>(edge?.sourceFormat ?? filmEdgeFormats[0])
   const [picking, setPicking] = useState(false)
+  useEffect(() => {
+    setFormat(edge?.sourceFormat ?? filmEdgeFormats[0])
+    setPicking(false)
+  }, [roll.id, edge?.sourceFormat, edge?.sourceAssetID])
   if (!edge) return null
   const { measurement, sourceAssetID, sourceAvailable, candidates } = edge
+  const plain = format === 'unperforated120'
   const source = roll.assets.find((asset) => asset.id === sourceAssetID)
   const frames = candidates.flatMap((id) => roll.assets.find((asset) => asset.id === id) ?? [])
   const note =
-    measurement.phase === 'refused'
+    edge.blocked
+      ? t('filmEdge.reason.' + edge.blocked)
+      : measurement.phase === 'refused'
       ? measurement.reason
         ? t('filmEdge.reason.' + measurement.reason)
         : measurement.warning
@@ -1338,38 +1370,44 @@ function RollEdge({ roll }: { roll: FilmRoll }) {
         : undefined
   return (
     <div className="stack" data-feature="frame.roll-edge" data-phase={measurement.phase}>
+      <Pick data-feature="frame.roll-edge-format" value={format}
+        options={filmEdgeFormats} change={setFormat} format={(kind) => t('filmEdge.format.' + kind)}
+        disabled={!!edge.blocked || measurement.phase === 'measuring'} />
       {measurement.phase === 'measuring' ? (
         <div className="row" role="status">
-          <progress aria-label={t('filmEdge.measuring')} />
+          <progress aria-label={t('filmEdge.measuring')} value={measurement.progress || undefined} max={1} />
           <span className="grow">{t('filmEdge.measuring')}</span>
           <B onClick={() => void command({ type: 'filmEdge', action: 'cancelMeasurement' })}>{t('filmEdge.cancel')}</B>
         </div>
       ) : sourceAssetID ? (
         <div className="row">
-          {source && <Thumbnail a={source} width={72} slot="filmEdgeSource" />}
-          <span className="cut grow">{source?.filename}</span>
-          <B onClick={() => setPicking(true)}>{t('filmEdge.change')}</B>
-          <B onClick={() => void command({ type: 'filmEdge', action: 'clearSource' })}>{t('filmEdge.remove')}</B>
+          <span className={s.edgeSource}>{source && <Thumbnail a={source} width={72} slot="filmEdgeSource" />}</span>
+          <span className="cut grow">{edge.sourceFormat && t('filmEdge.format.' + edge.sourceFormat)} {source?.filename}</span>
+          <B disabled={!!edge.blocked} onClick={() => setPicking(true)}>{t('filmEdge.change')}</B>
+          <B disabled={!!edge.blocked} onClick={() => void command({ type: 'filmEdge', action: 'clearSource' })}>{t('filmEdge.remove')}</B>
         </div>
       ) : (
-        <B onClick={() => setPicking(true)}>{t('filmEdge.pick')}</B>
+        <B disabled={!!edge.blocked} onClick={() => setPicking(true)}>{t(plain ? 'filmEdge.pick120' : 'filmEdge.pick')}</B>
       )}
       {note && <small className="warn" role="status">{note}</small>}
       {picking && (
         <Sheet title={t('filmEdge.picker.title')} close={() => setPicking(false)} width={560}>
-          <p>{t('filmEdge.picker.hint')}</p>
+          <p>{t(plain ? 'filmEdge.picker.hint120' : 'filmEdge.picker.hint')}</p>
+          {!frames.length && <p role="status">{t('filmEdge.reason.noCandidate')}</p>}
           <div className={s.edgeFrames}>
             {frames.map((asset) => (
               <button
                 type="button"
                 key={asset.id}
+                disabled={missing.includes(asset.id)}
                 onClick={() => {
-                  void command({ type: 'filmEdge', action: 'chooseSource', sourceID: asset.id })
+                  void command({ type: 'filmEdge', action: 'chooseSource', sourceID: asset.id, format })
                   setPicking(false)
                 }}
               >
                 <Thumbnail a={asset} width={150} slot="filmEdgePicker" />
                 <span className="cut">{asset.filename}</span>
+                {missing.includes(asset.id) && <small>{t('filmEdge.reason.offline')}</small>}
               </button>
             ))}
           </div>
@@ -1380,6 +1418,7 @@ function RollEdge({ roll }: { roll: FilmRoll }) {
 }
 function Frame({ a }: Photo) {
   const batch = useUI((s) => !!s.state.batch)
+  const stateEdgeBlock = useUI((s) => s.state.filmEdge?.blocked)
   const r = useUI(currentRoll)!,
     p = r.flatFieldProfile
   const d = a.adjustments,
@@ -1395,6 +1434,7 @@ function Frame({ a }: Photo) {
       opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const
     return {
       value: Math.round(values[edge] * 1000) / 1000,
+      control: 'inset' + edge[0].toUpperCase() + edge.slice(1),
       range: [0, 1 - values[opposite[edge]] - 0.06, 0.001] as const,
       reset: edge === 'left' || edge === 'right' ? frame.x : frame.y,
       change: (value: number, group?: string) => void command({ type: 'aperture', edge, value, group }),
@@ -1469,6 +1509,7 @@ function Frame({ a }: Photo) {
         </div>
         <Slider
           data-feature="inspector.frame.straighten"
+          control="straighten"
           value={Math.round((d.straightenDegrees ?? 0) * 10) / 10}
           range={ranges.straightenDegrees}
           change={(straightenDegrees, g) => adjust({ straightenDegrees }, g)}
@@ -1504,12 +1545,13 @@ function Frame({ a }: Photo) {
                 data-feature="inspector.frame.sprockets"
                 label={t('filmEdge.choice')}
                 value={edge}
+                disabled={!!stateEdgeBlock}
                 options={['none', 'own', 'roll'] as const}
                 format={(value) => t('filmEdge.choice.' + value)}
                 change={(choice) => void command({ type: 'filmEdge', action: 'setChoice', choice })}
               />
               <p>{t('filmEdge.hint.' + edge)}</p>
-              {edge === 'roll' && <RollEdge roll={r} />}
+              {edge === 'roll' ? <RollEdge roll={r} /> : stateEdgeBlock && <small role="status">{t('filmEdge.reason.' + stateEdgeBlock)}</small>}
               <Pick
                 data-feature="inspector.frame.border"
                 value={d.borderTone}

@@ -10,7 +10,9 @@ struct PhotoPrintView: View {
 
     var body: some View {
         @Bindable var store = store
-        if let session = store.photoPrint {
+        if let session = store.photoPrint, let draft = session.sequence {
+            FrameSequenceView(draft: draft, printed: session.printed)
+        } else if let session = store.photoPrint {
             let pages = session.assetIDs.count
             VStack(spacing: 0) {
                 HStack(spacing: 0) {
@@ -57,6 +59,18 @@ struct PhotoPrintView: View {
 
     private func settings(_ settings: Binding<PhotoPrintSettings>, _ session: PhotoPrintSession) -> some View {
         Form {
+            Section {
+                // jnl-feature: sequence.compose
+                Button {
+                    store.beginFrameSequence()
+                } label: {
+                    Label(store.title(for: .composeFrames), systemImage: "rectangle.split.3x1")
+                }
+                .disabled(store.sequenceBlock != nil)
+                .accessibilityHint(store.sequenceBlock?.text ?? "")
+            } footer: {
+                if let block = store.sequenceBlock { Text(block.text) }
+            }
             Section {
                 // jnl-feature: photoprint.fit
                 Picker(text("fit", "照片大小"), selection: settings.fit) {

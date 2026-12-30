@@ -4,12 +4,10 @@ import { t } from './i18n'
 import { shownValue } from './film'
 import { B } from './design/Controls'
 import { upload } from './bridge/client'
-import { useSize } from './Library'
 import type { FilmAsset, TestStripCell, TestStripPage, TestStripState, TestStripStep } from './bridge/generated/studio'
 import { CastBadge, CastLayer } from './CastBadge'
 import s from './TestStrip.module.css'
 
-const gap = 8
 const digits = { exposure: 2, contrast: 2, temperature: 0, tint: 0 }
 const axes = { color: ['temperature', 'tint'], tone: ['exposure', 'contrast'] } as const
 const signed = (value: number, places: number) => {
@@ -21,13 +19,11 @@ const strip = (values: Omit<Parameters<typeof command>[0] & { type: 'testStrip' 
 
 /** The photo nine times, each a step further, in place of the preview. */
 export function TestStrip({ a, state }: { a: FilmAsset; state: TestStripState }) {
-  const [ref, size] = useSize<HTMLDivElement>(),
-    grid = useRef<HTMLDivElement>(null),
+  const grid = useRef<HTMLDivElement>(null),
     width = useUI((s) => s.state.picture?.width ?? s.state.metadata[a.id].pixelWidth),
     height = useUI((s) => s.state.picture?.height ?? s.state.metadata[a.id].pixelHeight),
     mono = !!a.adjustments.monochrome?.isEnabled,
     cast = useUI((s) => !!s.state.castView)
-  const scale = Math.max(0.001, Math.min((size.width - 28 - 2 * gap) / 3 / width, (size.height - 128 - 2 * gap) / 3 / height))
   // The focus follows the arrow keys, wherever they were pressed.
   useEffect(() => {
     grid.current?.querySelectorAll('button')[state.focus]?.focus({ preventScroll: true })
@@ -35,19 +31,23 @@ export function TestStrip({ a, state }: { a: FilmAsset; state: TestStripState })
   const reason = !state.pages.includes('tone') ? 'testStrip.tonePaused'
     : !state.pages.includes('color') ? (mono ? 'testStrip.monoOnly' : 'testStrip.whitePaused') : undefined
   return (
-    <div className={s.stage} ref={ref} data-feature="edit.test-strip" role="group" aria-label={t('testStrip.title')}>
-      <div className={s.grid} ref={grid} style={{ gridTemplateColumns: `repeat(3, ${width * scale}px)`, gridAutoRows: height * scale }}>
-        {state.cells.map((cell, index) => (
-          <Cell key={index} a={a} cell={cell} index={index} page={state.page} focused={state.focus === index} />
-        ))}
+    <div className={s.stage} data-feature="edit.test-strip" role="group" aria-label={t('testStrip.title')}>
+      <div className={s.viewport}>
+        <div className={s.grid} ref={grid} style={{ ['--aspect' as string]: width / height }}>
+          {state.cells.map((cell, index) => (
+            <Cell key={index} a={a} cell={cell} index={index} page={state.page} focused={state.focus === index} />
+          ))}
+        </div>
       </div>
       <div className={'floating ' + s.bar}>
         <Choice<TestStripPage> label="testStrip.page" value={state.page} options={['color', 'tone']} allowed={state.pages}
           reason={reason} change={(page) => strip({ action: 'page', page })} />
         <Choice<TestStripStep> label="testStrip.step" value={state.step} options={['small', 'medium', 'large']}
           change={(step) => strip({ action: 'step', step })} />
-        <B label={t('cancel')} data-tip={t('testStrip.cancel') + ' (Esc)'} onClick={() => strip({ action: 'close' })} />
-        <B primary label={t('done')} data-tip={t('testStrip.finish')} onClick={() => strip({ action: 'finish' })} />
+        <div className={s.finish}>
+          <B label={t('cancel')} data-tip={t('testStrip.cancel') + ' (Esc)'} onClick={() => strip({ action: 'close' })} />
+          <B primary label={t('done')} data-tip={t('testStrip.finish')} onClick={() => strip({ action: 'finish' })} />
+        </div>
       </div>
       <div className={s.head}>
         {cast && <CastBadge />}
@@ -120,8 +120,10 @@ function Cell({ a, cell, index, page, focused }: {
       }}
     >
       {/* A picture of another setting must not stay under these numbers. */}
-      <canvas ref={canvas} hidden={!isAvailable || shown !== key} />
-      <CastLayer source={canvas} version={isAvailable && shown === key && key} />
+      <span className={s.picture}>
+        <canvas ref={canvas} hidden={!isAvailable || shown !== key} />
+        <CastLayer source={canvas} version={isAvailable && shown === key && key} />
+      </span>
       {!isAvailable ? <span className={s.empty}>{t('testStrip.end')}</span>
         : failed === key ? <span className={s.empty}>{t('testStrip.failed')}</span>
         : shown !== key && <progress className={s.wait} aria-hidden />}

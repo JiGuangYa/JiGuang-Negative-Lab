@@ -7,7 +7,7 @@ const menu = (page: Page) => page.locator('.acrylic[role=menu]:not([data-submenu
 const flyout = (page: Page) => page.locator('[data-submenu]')
 
 test('the pointer walks along the menus and opens what belongs together', async ({ page }) => {
-  await load(page, 'lang=en')
+  await load(page, 'lang=en', 'paused')
   // Nothing opens before the first click.
   await title(page, 1).hover()
   await expect(menu(page)).toHaveCount(0)
@@ -21,6 +21,7 @@ test('the pointer walks along the menus and opens what belongs together', async 
   await title(page, 4).hover()
   // The mark follows the photo, and choosing closes both levels.
   await submenu(page, 'rating').hover()
+  await page.clock.runFor(220)
   await expect(flyout(page).getByRole('menuitemradio', { checked: true })).toHaveAccessibleName('4 ★')
   await flyout(page).getByRole('menuitemradio', { name: '2 ★' }).click()
   await expect(page.locator('[role=menu]')).toHaveCount(0)
@@ -31,8 +32,9 @@ test('the pointer walks along the menus and opens what belongs together', async 
   const row = (await submenu(page, 'label').boundingBox())!
   await page.mouse.move(row.x + row.width - 30, row.y + 6)
   await flyout(page).getByRole('menuitemradio').last().hover()
-  await page.waitForTimeout(320)
+  await page.clock.runFor(320)
   await expect(flyout(page)).toHaveAccessibleName('Rating')
+  await page.clock.resume()
   await submenu(page, 'label').hover()
   await expect(flyout(page)).toHaveAccessibleName('Color label')
   await feature(menu(page), 'contact.favorite').hover()

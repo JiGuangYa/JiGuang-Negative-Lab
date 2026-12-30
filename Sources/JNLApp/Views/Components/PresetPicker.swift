@@ -78,7 +78,6 @@ private struct PresetList: View {
             }
             .focusable()
             .focused($isFocused)
-            .focusEffectDisabled()
             .onKeyPress(keys: [.upArrow, .downArrow], phases: [.down, .repeat]) { press in
                 move(press.key == .upArrow ? -1 : 1, reader)
                 return .handled

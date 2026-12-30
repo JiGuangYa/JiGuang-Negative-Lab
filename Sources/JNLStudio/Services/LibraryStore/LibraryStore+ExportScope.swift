@@ -8,8 +8,11 @@ package extension FilmAsset {
 }
 
 package extension StudioMessage {
-    static func skippedMasters(_ count: Int) -> Self {
-        StudioMessage("studio.skippedMasters", "平光母片跳过 %@ 张，仅限已去色罩的负片", count)
+    static func skippedMasters(_ count: Int, includesDNG: Bool = false) -> Self {
+        if includesDNG {
+            return StudioMessage("studio.skippedNegatives", "负片母片跳过 %@ 张，仅限已去色罩的负片", count)
+        }
+        return StudioMessage("studio.skippedMasters", "平光母片跳过 %@ 张，仅限已去色罩的负片", count)
     }
 }
 
@@ -39,6 +42,10 @@ package struct ExportScope: Equatable {
 }
 
 package extension LibraryStore {
+    func includesLinearDNG(_ recipe: ExportRecipe) -> Bool {
+        recipe.isLinearDNG || exportPlans.active.contains { $0.recipe.isLinearDNG }
+    }
+
     /// The one answer to which photos can be exported, for the selection, a
     /// roll, exporting again and the Windows interface.
     func exportScope(of photos: [FilmAsset]) -> ExportScope {
@@ -84,7 +91,7 @@ package extension LibraryStore {
         guard !scope.ready.isEmpty else {
             if !scope.skipped.undeveloped.isEmpty {
                 if previous, let last = previousExport, masterPlanCount(for: last.recipe) > 0 {
-                    statusNotice = .skippedMasters(scope.skipped.undeveloped.count)
+                    statusNotice = .skippedMasters(scope.skipped.undeveloped.count, includesDNG: includesLinearDNG(last.recipe))
                 } else if isBatchRunning {
                     statusNotice = StudioMessage("studio.waitForBatch", "批量去色罩完成后再试")
                 } else if offersConversion { offerConversion(of: scope.skipped, for: photos.map(\.id)) }
@@ -102,7 +109,12 @@ package extension LibraryStore {
         endCastView()
         if previous, let last = previousExport {
             exportRecipe = last.recipe
-            exportDestinationFolder = last.folder
+            // Recalling a path must not grant consent to its current occupant.
+            if let saved = previousExportDestination, saved.folder.path == last.folder.path {
+                exportDestination = saved
+            } else if exportDestinationFolder?.path != last.folder.path {
+                exportDestination = ExportDestination(folder: last.folder, directory: try? ExportDirectory(last.folder))
+            }
             exportSameName = last.policy
             enqueueExportDraft(quick: true)
             return
@@ -110,6 +122,8 @@ package extension LibraryStore {
         if exportDestinationFolder == nil, let folder = storage.exportDestination ?? platform.defaultExportFolder,
            acceptExportFolder(folder) {
             exportDestinationFolder = folder
+        } else if let saved = exportDestination, saved.directory == nil, let verified = try? saved.checked() {
+            exportDestination = verified
         }
         if previous { exportSetupReason = StudioMessage("studio.firstExport", "首次导出，请先确认设置和保存位置。") }
         isShowingExportSetup = true

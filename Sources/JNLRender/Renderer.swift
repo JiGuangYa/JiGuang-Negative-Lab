@@ -22,13 +22,15 @@ struct Pipeline: Sendable {
 
     init(_ request: RenderRequest) throws {
         var request = request
-        let flatMaster: Bool
-        if case .export(let recipe) = request.target, recipe.isFlatMaster {
+        let flatMaster: Bool, linearDNG: Bool
+        if case .export(let recipe) = request.target, recipe.isNegativeMaster {
             guard request.isConverted, !request.isSlide else { throw RenderError.invalidSettings }
-            request.adjustments = request.adjustments.forFlatMaster
+            linearDNG = recipe.isLinearDNG
+            flatMaster = recipe.isFlatMaster
+            request.adjustments = linearDNG ? request.adjustments.forLinearNegative : request.adjustments.forFlatMaster
             request.colorLook = nil
-            flatMaster = true
         } else {
+            linearDNG = false
             flatMaster = false
         }
         if request.adjustments.pausedSections?.contains(.lut) == true { request.colorLook = nil }
@@ -72,7 +74,10 @@ struct Pipeline: Sendable {
         guard aperture.width > 0, aperture.height > 0, aperture.x >= 0, aperture.y >= 0,
             aperture.maxX <= 1.000001, aperture.maxY <= 1.000001
         else { throw RenderError.invalidSettings }
-        processing = Processing(request, upright: upright, analysis: analysis, aperture: framing.edited, flatMaster: flatMaster)
+        // Use the measured aperture for framing. Only a positive needs a
+        // developer. Scan light bypasses inversion and all creative steps.
+        processing = Processing(request, upright: upright, analysis: linearDNG ? nil : analysis,
+                                aperture: framing.edited, flatMaster: flatMaster)
         if flatMaster, processing.flatDensity?.isValid != true { throw RenderError.invalidSettings }
         geometry = Geometry(upright.extent, framing.canvas == nil ? a : a.afterLevelling, framing,
                             converted: analysis != nil)
@@ -90,7 +95,7 @@ struct Pipeline: Sendable {
         let plan = try OutputPlan(geometry, request.target, captionLines: request.frameLines.count, canvas: canvas)
         let mount = whole?.scaled(by: plan.scale, picture: .init(width: plan.width, height: plan.height))
         self.mount = mount
-        mountMask = mount?.paper()
+        mountMask = mount.flatMap { $0.holes.isEmpty ? nil : $0.paper() }
         let limit = plan.recipe?.longEdgeLimit(
             width: Double(canvas?.width ?? geometry.width), height: Double(canvas?.height ?? geometry.height),
             captionLines: request.frameLines.count)
@@ -323,7 +328,7 @@ struct Pipeline: Sendable {
         let pictureHeight = plan.height
         let w = outputWidth
         let space = plan.recipe?.colorSpace ?? .displayP3
-        let depth = plan.recipe?.bitDepth ?? .eight
+        let depth = plan.recipe?.renderBitDepth ?? .eight
         let sharpener = plan.recipe?.sharpening.map(Sharpener.init)
         guard rows > 0 else { throw RenderError.invalidRegion }
         for first in stride(from: 0, to: outputHeight, by: rows) {
@@ -352,7 +357,8 @@ struct Pipeline: Sendable {
             } else {
                 strip = try scaled(pictureFirst, pictureCount)
             }
-            var tile = try Renderer.encode(w, count, space, depth, flatMaster: plan.recipe?.isFlatMaster == true) { x, y in
+            var tile = try Renderer.encode(w, count, space, depth, flatMaster: plan.recipe?.isFlatMaster == true,
+                                           linearDNG: plan.recipe?.isLinearDNG == true) { x, y in
                 if let mount {
                     let px = x - mount.pictureX
                     let py = first + y - mount.pictureY
@@ -432,7 +438,7 @@ extension Renderer {
         let pipeline = try Pipeline(request)
         let plan = pipeline.plan
         var data = Data()
-        let depth = plan.recipe?.bitDepth ?? .eight
+        let depth = plan.recipe?.renderBitDepth ?? .eight
         let width = pipeline.artwork?.layout.width ?? pipeline.mount?.canvas.width ?? plan.width
         let height = pipeline.artwork?.layout.height ?? pipeline.mount?.canvas.height ?? plan.height
         data.reserveCapacity(width * height * (depth.rawValue / 2))
@@ -458,7 +464,7 @@ extension Renderer {
 
     static func encode(
         _ w: Int, _ h: Int, _ space: ExportColorSpace, _ depth: ExportBitDepth,
-        flatMaster: Bool = false, read: @Sendable (Int, Int) -> RGB
+        flatMaster: Bool = false, linearDNG: Bool = false, read: @Sendable (Int, Int) -> RGB
     ) throws -> RenderedPixels {
         let curve = space == .adobeRGB1998 ? Curve.adobe : Curve.encoding
         @Sendable func channel(_ x: Float) -> Float {
@@ -466,6 +472,7 @@ extension Renderer {
             return curve.at(x)
         }
         @Sendable func encoded(_ x: Int, _ y: Int) -> RGB {
+            if linearDNG { return (read(x, y) * 0.5).bounded }
             if flatMaster { return read(x, y).bounded }
             let c = RGBColor.fromLinearSRGB(read(x, y), to: space).bounded
             return RGB(channel(c.x), channel(c.y), channel(c.z))

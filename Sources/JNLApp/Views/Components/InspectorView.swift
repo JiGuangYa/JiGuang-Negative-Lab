@@ -64,6 +64,7 @@ struct InspectorView: View {
     @AppStorage("JNLInspectorTab") private var tab: InspectorTab = .develop
     @State private var revealed: GuideReveal?
     @State private var filmEdgePicker = false
+    @State private var filmEdgeFormat = FilmEdgeFormat.perforated35
 
     var body: some View {
         VStack(spacing: 0) {
@@ -123,6 +124,9 @@ struct InspectorView: View {
                     Text("在接触印样或胶片条中选择一张底片后即可显影、调色和检查元数据。")
                 }
                 .frame(maxHeight: .infinity)
+                if tab == .develop, !store.editHistory.isEmpty {
+                    historySection.padding(14)
+                }
             } else {
                 ScrollViewReader { reader in
                 ScrollView {
@@ -224,6 +228,7 @@ struct InspectorView: View {
                 sprocketSection.disabled(store.inspectorEditingDisabled).guidePanel(.sprockets, revealed)
                 Divider()
             }
+            if store.selectedSection != .trash { CopyCheckButton().textControlSize(.small) }
             flatFieldSection.disabled(store.inspectorEditingDisabled || store.isBatchRunning).guidePanel(.flatField, revealed)
         // jnl-feature: inspector.info
         case .info:
@@ -1715,7 +1720,8 @@ struct InspectorView: View {
                         Button { store.jumpToStep(step.id) } label: {
                             HStack {
                                 Image(systemName: "checkmark").opacity(step.position == store.editPosition ? 1 : 0)
-                                Text(step.name).lineLimit(1)
+                                    .accessibilityHidden(true)
+                                Text(verbatim: step.name).lineLimit(1).truncationMode(.middle)
                                 Spacer()
                                 Text(step.date, format: .dateTime.hour().minute().second()).monospacedDigit()
                             }
@@ -1724,6 +1730,10 @@ struct InspectorView: View {
                         }
                         .buttonStyle(.plain)
                         .opacity(step.position > store.editPosition ? 0.5 : 1)
+                        .accessibilityAddTraits(step.position == store.editPosition ? .isSelected : [])
+                        .accessibilityValue(Text(step.position > store.editPosition
+                            ? L10n.catalogueTitle("history.future", fallback: "可重做") : ""))
+                        .help(Text(verbatim: step.name))
                     }
                 }
             }
@@ -1731,6 +1741,7 @@ struct InspectorView: View {
             .font(.caption)
         }
         .disabled(store.editHistory.isEmpty || store.isBatchRunning)
+        .help(store.isBatchRunning ? L10n.catalogueTitle("windows.studio.waitForBatch", fallback: "批量去色罩完成后再试") : "")
     }
 
     private var adjustmentSection: some View {
@@ -1882,6 +1893,7 @@ struct InspectorView: View {
                 HStack(spacing: 8) {
                     ForEach(StudioOptions.tonalRanges) { range in
                         TonalColorWheel(
+                            range: range,
                             title: range.title,
                             adjustment: grading[range],
                             isSelected: store.activeColorGradeRange == range,
@@ -2499,22 +2511,9 @@ struct InspectorView: View {
             )
             .help("新除尘点的大小；除尘时按 [ 或 ] 调整")
 
-            HStack {
-                // jnl-feature: heal.mode
-                Text(store.control(.brushMode).title)
-                    .font(.system(size: 12))
-                    .foregroundStyle(AppTheme.secondaryLabel)
-                Spacer()
-                Picker(store.control(.brushMode).title, selection: $store.healSpotMode) {
-                    Text("修复").tag(HealSpotMode.heal)
-                    Text("仿制").tag(HealSpotMode.clone)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .textControlSize(.small)
-                .frame(width: 120)
-            }
-            .help("修复会匹配周围的明暗与颜色；仿制原样复制取样区域")
+            // jnl-feature: heal.mode
+            HealModePicker(title: store.control(.brushMode).title, selection: $store.healSpotMode, showsTitle: true)
+                .help("修复会匹配周围的明暗与颜色；仿制原样复制取样区域")
 
             AdjustmentSlider(
                 // jnl-feature: heal.sensitivity
@@ -2631,16 +2630,10 @@ struct InspectorView: View {
             .font(.system(size: 11, weight: .medium))
 
             // jnl-feature: heal.method
-            Picker(store.control(.spotMode).title, selection: Binding(
+            HealModePicker(title: store.control(.spotMode).title, selection: Binding(
                 get: { spot.mode },
                 set: { store.setSelectedHealSpotMode($0) }
-            )) {
-                Text("修复").tag(HealSpotMode.heal)
-                Text("仿制").tag(HealSpotMode.clone)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .textControlSize(.small)
+            ))
 
             AdjustmentSlider(
                 // jnl-feature: heal.radius
@@ -2808,13 +2801,19 @@ struct InspectorView: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .accessibilityIdentifier("inspector.frame.edge")
+            .disabled(store.filmEdgeBlock != nil)
 
             Text(L10n.catalogueTitle("filmEdge.hint.\(choice.rawValue)", fallback: ""))
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
 
-            if choice == .roll { filmEdgeSourceControls }
+            if choice == .roll {
+                filmEdgeSourceControls
+            } else if let reason = store.filmEdgeBlock {
+                Text(L10n.catalogueTitle("filmEdge.reason.\(reason.rawValue)", fallback: ""))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
 
             HStack {
                 // jnl-feature: inspector.frame.border
@@ -2843,7 +2842,7 @@ struct InspectorView: View {
             }
         }
         .sheet(isPresented: $filmEdgePicker) {
-            FilmEdgeSourcePicker(isPresented: $filmEdgePicker)
+            FilmEdgeSourcePicker(isPresented: $filmEdgePicker, format: filmEdgeFormat)
                 .environment(store)
         }
     }
@@ -2853,10 +2852,26 @@ struct InspectorView: View {
         let measurement = store.filmEdgeMeasurement
         let roll = store.selectedAssetRoll
         let source = roll?.filmEdgeSource
+        let blocked = store.filmEdgeBlock
         return VStack(alignment: .leading, spacing: 8) {
+            // jnl-feature: frame.roll-edge-format
+            Picker(L10n.catalogueTitle("frame.roll-edge-format", fallback: "片边格式"), selection: $filmEdgeFormat) {
+                ForEach(FilmEdgeFormat.allCases, id: \.self) { format in
+                    Text(L10n.catalogueTitle("filmEdge.format.\(format.rawValue)", fallback: "")).tag(format)
+                }
+            }
+            .accessibilityIdentifier("film-edge-format")
+            .disabled(blocked != nil || measurement.phase == .measuring)
+            .onChange(of: roll?.id, initial: true) {
+                filmEdgeFormat = source?.format ?? .perforated35
+                filmEdgePicker = false
+            }
+            .onChange(of: source?.format) { filmEdgeFormat = source?.format ?? .perforated35 }
             if measurement.phase == .measuring {
                 HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
+                    ProgressView(value: measurement.progress == 0 ? nil : measurement.progress)
+                        .progressViewStyle(.circular)
+                        .accessibilityLabel(L10n.catalogueTitle("filmEdge.measuring", fallback: "正在读取片边…"))
                     Text(L10n.catalogueTitle("filmEdge.measuring", fallback: "正在读取片边…"))
                         .font(.system(size: 11))
                         .foregroundStyle(AppTheme.secondaryLabel)
@@ -2870,18 +2885,23 @@ struct InspectorView: View {
                             ThumbnailImageView(asset: asset, sourceMissing: store.isSourceMissing(asset), inset: 2)
                                 .frame(width: 46, height: 38)
                                 .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-                            Text(asset.filename)
-                                .font(.system(size: 11))
-                                .lineLimit(1)
-                                .truncationMode(.middle)
+                            VStack(alignment: .leading) {
+                                Text(L10n.catalogueTitle("filmEdge.format.\(source.format.rawValue)", fallback: ""))
+                                Text(asset.filename).lineLimit(1).truncationMode(.middle)
+                            }
+                            .font(.system(size: 11))
                         }
                         Spacer(minLength: 0)
                         Button(L10n.catalogueTitle("filmEdge.change", fallback: "更换…")) { filmEdgePicker = true }
                         Button(L10n.catalogueTitle("filmEdge.remove", fallback: "移除")) { store.removeFilmEdgeSource() }
                             .buttonStyle(.borderless)
                     }
+                    .disabled(blocked != nil)
                 } else {
-                    Button(L10n.catalogueTitle("filmEdge.pick", fallback: "选一张带齿孔的画格…")) { filmEdgePicker = true }
+                    Button(filmEdgeFormat == .unperforated120
+                           ? L10n.catalogueTitle("filmEdge.pick120", fallback: "选择 120 画格…")
+                           : L10n.catalogueTitle("filmEdge.pick", fallback: "选一张带齿孔的画格…")) { filmEdgePicker = true }
+                        .disabled(blocked != nil)
                 }
                 if let note = filmEdgeNote(measurement, hasSource: source != nil) {
                     Text(note)
@@ -2896,6 +2916,7 @@ struct InspectorView: View {
     }
 
     private func filmEdgeNote(_ measurement: FilmEdgeMeasurementStatus, hasSource: Bool) -> String? {
+        if let reason = store.filmEdgeBlock { return L10n.catalogueTitle("filmEdge.reason.\(reason.rawValue)", fallback: "") }
         if measurement.phase == .refused {
             return measurement.reason.map { L10n.catalogueTitle("filmEdge.reason.\($0)", fallback: $0) } ?? measurement.warning
         }
@@ -3096,6 +3117,8 @@ private struct ChipRows: Layout {
 private struct TonalColorWheel: View {
     @Environment(LibraryStore.self) private var store
     @GestureState private var drag: JNLStudio.DragSession<Void>?
+    @FocusState private var focused: Bool
+    let range: TonalRange
     let title: String
     let adjustment: TonalColorAdjustment
     let isSelected: Bool
@@ -3165,8 +3188,22 @@ private struct TonalColorWheel: View {
         }
         .frame(maxWidth: .infinity)
         .onTapGesture(perform: select)
+        .focusable(interactions: .edit)
+        .focused($focused)
+        .onChange(of: focused) {
+            if focused { store.focusedColorWheel = range }
+            else if store.focusedColorWheel == range { store.focusedColorWheel = nil }
+        }
+        .onDisappear {
+            if store.focusedColorWheel == range { store.focusedColorWheel = nil }
+        }
+        .onKeyPress(keys: [.return, .space]) { _ in
+            select()
+            return .handled
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title)调色轮")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(
             adjustment.wheelDescription
         )
@@ -3371,6 +3408,7 @@ private struct AdjustmentValueField: View {
     }
 
     private func nudge(_ press: KeyPress) -> KeyPress.Result {
+        if LibraryKeyboardShortcuts.isComposing() { return .ignored }
         let count = press.modifiers.contains(.shift) ? 10 : press.modifiers.contains(.option) ? 0.1 : 1
         let base = text == spec.format.entry(value, shortSide: shortSide) ? value
             : spec.format.value(typed: text, shortSide: shortSide) ?? value
@@ -3706,18 +3744,21 @@ private struct MaskControls: View {
 private struct FilmEdgeSourcePicker: View {
     @Environment(LibraryStore.self) private var store
     @Binding var isPresented: Bool
+    let format: FilmEdgeFormat
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(L10n.catalogueTitle("filmEdge.picker.hint", fallback: "选一张上下两排齿孔都拍全的画格，它的片边会用在本卷选了“本卷”的照片上。"))
+                    Text(L10n.catalogueTitle(format == .unperforated120 ? "filmEdge.picker.hint120" : "filmEdge.picker.hint", fallback: ""))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    let candidates = store.filmEdgeCandidates
+                    if candidates.isEmpty { Text(L10n.catalogueTitle("filmEdge.reason.noCandidate", fallback: "")) }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
-                        ForEach(store.filmEdgeCandidates) { asset in
+                        ForEach(candidates) { asset in
                             Button {
-                                store.measureFilmEdgeSource(asset.id)
+                                store.measureFilmEdgeSource(asset.id, format: format)
                                 isPresented = false
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
@@ -3728,6 +3769,9 @@ private struct FilmEdgeSourcePicker: View {
                                         .font(.system(size: 11))
                                         .lineLimit(1)
                                         .truncationMode(.middle)
+                                    if store.isSourceMissing(asset) {
+                                        Text(L10n.catalogueTitle("filmEdge.reason.offline", fallback: "")).font(.caption)
+                                    }
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentShape(Rectangle())

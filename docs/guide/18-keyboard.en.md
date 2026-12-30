@@ -41,6 +41,8 @@ With two displays, choose [Show photo on second display](app:command/secondDispl
 
 <!-- topic: browse-keys -->
 ## Browsing
+Hold `\` to see the original scan. Release to return to the developed photo, even if the scan is still loading. To keep the original on screen, tap `\` once and tap again to return.
+
 <!-- table: browse-keys -->
 | Action | macOS | Windows |
 | --- | --- | --- |
@@ -87,6 +89,8 @@ With two displays, choose [Show photo on second display](app:command/secondDispl
 
 <!-- topic: tool-keys -->
 ## Crop and dust
+Choose [Crop](app:command/crop) or [Calibrate with color chart](app:command/calibrate), then press Tab to move between handles. The arrow keys move a handle by 0.25% of the picture, or 2.5% with Shift. X and Y give the position from the left and top edges.
+
 <!-- table: tool-keys -->
 | Action | macOS | Windows |
 | --- | --- | --- |
@@ -133,6 +137,7 @@ With two displays, choose [Show photo on second display](app:command/secondDispl
 | --- | --- | --- |
 | Import film… | `⌘I` | `Ctrl+I` |
 | Tethered capture… | `⌘T` | `Ctrl+T` |
+| Combine RGB exposures… | `⇧⌘G` | `Ctrl+Shift+G` |
 | Export current photo… | `⇧⌘E` | `Ctrl+Shift+E` |
 | Export with Previous Settings | `⌥⇧⌘E` | `Ctrl+Alt+Shift+E` |
 | Show export queue | `⇧⌘J` | `Ctrl+Shift+J` |

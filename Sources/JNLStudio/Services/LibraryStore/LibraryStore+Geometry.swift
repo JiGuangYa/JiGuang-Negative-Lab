@@ -45,7 +45,7 @@ package extension LibraryStore {
     func setStraighten(_ degrees: Double) {
         let value = StraightenGeometry.clampedDegrees(degrees)
         let rounded = (value * 10).rounded() / 10
-        turnSelected("拉直", \.straightenDegrees, rounded == 0 ? nil : rounded)
+        turnSelected(.init(.straightenDegrees), \.straightenDegrees, rounded == 0 ? nil : rounded)
     }
 
     /// Lets the user draw along a horizon or vertical edge on the preview.
@@ -237,7 +237,7 @@ package struct TurnStart {
 }
 
 private extension LibraryStore {
-    func turnSelected(_ actionName: String, _ keyPath: WritableKeyPath<FilmAdjustments, Double?>, _ value: Double?) {
+    func turnSelected(_ actionName: EditAction, _ keyPath: WritableKeyPath<FilmAdjustments, Double?>, _ value: Double?) {
         guard let asset = selectedAsset, asset.adjustments[keyPath: keyPath] != value,
               registerUndo(actionName, coalescing: "\(keyPath)|\(asset.id)", changing: photoInView, framing: true) else { return }
         turn(asset) { $0[keyPath: keyPath] = value }

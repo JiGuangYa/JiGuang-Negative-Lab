@@ -103,6 +103,7 @@ build_renderer() {
     -parse-as-library \
     -emit-module \
     -emit-library \
+    -package-name JNL \
     -module-name JNLCore \
     "${warning_flags[@]}" \
     "$sources"/JNLCore/*.swift \
@@ -124,11 +125,16 @@ build_renderer() {
     kernel_sources+=("$out/PackageResources.swift")
   fi
 
+  # Without the codec module this file is a stub, the digest writes no AVIF.
+  local -a codec_sources=()
+  [[ -f "$sources/JNLApp/Services/AVIFEncoder.swift" ]] && codec_sources+=("$sources/JNLApp/Services/AVIFEncoder.swift")
+
   swiftc \
     -parse-as-library \
     "${warning_flags[@]}" \
     "${model_sources[@]}" \
     "$sources/JNLApp/Services/ImagePipeline.swift" \
+    "${codec_sources[@]}" \
     "${kernel_sources[@]}" \
     "$project_dir/Tests/JNLRenderFixtures.swift" \
     "$project_dir/Tests/JNLRenderDigest.swift" \

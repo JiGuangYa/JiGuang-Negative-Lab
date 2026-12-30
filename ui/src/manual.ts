@@ -13,7 +13,13 @@ export interface GuideMatch { chapter: string; section: GuideSection; excerpt: s
 let loaded: Promise<GuideChapter[]> | undefined
 /** Read when it is opened first, so that the window does not wait for it. */
 export const loadGuide = () =>
-  (loaded ??= import('./bridge/generated/guide.json').then((m) => (m.default as unknown as Record<string, GuideChapter[]>)[language]))
+  (loaded ??= import('./bridge/generated/guide.json').then((m) => {
+    const chapters = m.default as unknown as Record<string, GuideChapter[]>
+    const local = chapters[language]
+    if (language === 'en' || language === 'zh-Hans') return local
+    const base = language === 'zh-Hant' ? chapters['zh-Hans'] : chapters.en
+    return base.map((chapter) => local.find((c) => c.id === chapter.id) ?? chapter)
+  }))
 
 const folded = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').normalize('NFC').toLowerCase()
 const plain = (block: GuideBlock) => block.rows.map((row) => row.map((cell) => cell.map((r) => r.text).join('')).join(' · '))

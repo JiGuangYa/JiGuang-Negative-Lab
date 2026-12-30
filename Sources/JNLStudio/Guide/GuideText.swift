@@ -13,9 +13,10 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 2. 点一张照片，再选[去色罩](app:command/convert)。橙色消失，负片变成正片。
 3. 画面歪了，或者露出片边，选[框到画格](app:command/fitFrame)。
 4. 颜色偏了，打开[白平衡](app:panel/whiteBalance)移动色温和色调；太亮或太暗，在[基础调整](app:panel/tone)里移动曝光。
-5. 选[导出当前照片](app:command/exportSelection)，确认格式和保存位置。
+5. 只选中这一张时，[导出当前照片](app:command/exportSelection)只处理这张。想导出第一卷，在照片下方选整卷导出。JNL 会先给剩下的负片去色罩，反转片和已显影的照片保持原样。
+6. 核对照片张数、文件数和保存位置。初始设置是原始尺寸的 JPEG、sRGB 色域、95% 品质。勾选附加方案会多生成文件。选**加入导出队列**才开始写入，也可以取消并继续调整。
 
-一张满意了，再选[全部去色罩](app:command/batch)处理其余的照片。
+可以随时关闭提示。以后在胶卷菜单里选[导出整卷](app:command/exportRoll)，有未去色罩的负片时选**先去色罩**。原片离线时请先重新定位。只想处理当前可见的负片，选[全部去色罩](app:command/batch)。
 
 <!-- topic: window -->
 ## 认识窗口
@@ -27,6 +28,7 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 <!-- topic: undo -->
 ## 改错了怎么办
 - 选[撤销](app:command/undo)，一次退回一步。整卷操作也只算一步。
+- [撤销](app:command/undo)和[重做](app:command/redo)会显示下一步操作的名称。打开显影页的“历史记录”，可以在最近 200 步之间跳转。撤销后再做新的调整，会替换后面的步骤。
 - [重置调整](app:command/reset)清掉这张照片的所有调整。负片会回到橙色的样子，再去一次色罩就行。
 - 满意的照片可以[锁定显影](app:command/lock)，之后任何调整和整卷操作都不会改动它。
 - 想试另一种效果，先[存储显影快照](app:command/saveSnapshot)，或者[创建虚拟副本](app:command/virtualCopy)，两种效果并存。
@@ -92,6 +94,13 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 
 已经由扫描软件转成正片的文件，请选[按反转片处理](app:command/treatAsSlide)，不要再去一次色罩。
 
+<!-- topic: copy-check -->
+## 检查翻拍台
+选择一张原片，打开**画幅 → 边角对焦与照明**，也可以展开[底片厚薄](app:command/negativeHealth)。先核实画格边界，把片夹、齿孔和片边都留在外面。方位以窗口中显示的文件为准，跟随旋转和镜像，按裁剪前的完整画格显示。两项检查都不会更改照片或平场校准。
+
+- **对比本卷**会比较各角与中心、对角的细节，看至少三张不同的画格是否反复在同一个角或相邻两角出现细节减弱。请保持翻拍设置一致，同一照片的多个版本只算一次。柔焦人像、颗粒、分辨率低、过曝或细节不足都可能让检查无法判断。换用四周也有细节的不同画面再试。检查底片是否平整、相机与片夹是否平行，再对着颗粒对焦。仅凭重复出现的现象无法确定原因。
+- **按空白画格测光**只用于空片夹对着光源拍摄的照片。选中这张照片，确认画格边界，必要时手动设置。检查在画格中间 75% 的范围内对比两侧亮度，相差至少 0.30 EV 时指出较暗的一侧。对称暗角会相互抵消。请将光源居中，检查柔光板后重测。平滑的景物也可能像空白画格，不要用有景物的照片判断背光。
+
 <!-- topic: strips -->
 ## 一张扫描里有好几格
 选[分割长条底片](app:command/split)。JNL 会找出每一格，也可以套用分帧模板，或者自己拖动边界。分割只记录画格的位置，原片不会被切开。
@@ -100,6 +109,8 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 ## 能打开哪些文件
 - RAW：NEF、NRW、CR2、CR3、ARW、DNG、RAF、RW2、ORF、PEF。
 - 图片：TIFF、JPEG、PNG、HEIC、HEIF、BMP。
+
+在 Windows 上，新导入的线性 DNG 扫描件在裁切前会显示整张扫描的缩小预览。早先导入的照片沿用原来的预览范围，保留已有的显影效果。全尺寸导出仍然读取整张扫描。
 """#)
 
     private static let chinese3 = Chapter(id: "03-import", text: #"""
@@ -109,15 +120,26 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 选[导入胶片](app:command/importPhotos)，或者把文件夹拖进窗口。
 
 - 一次选了几个文件夹时，可以每个文件夹一卷，也可以全部放进一卷。
-- RAW 和同名的 JPEG 只算一张，JNL 使用 RAW。
-- 图库里已有的照片会提示你。在回收站里的，可以直接恢复。
+- RAW 和同名的 JPEG 可以一起导入。[查找新照片](app:command/findNewPhotos)会优先选用 RAW。
+- 导入前会列出图库里已有的文件路径。改过名的副本会逐字节核对，内容完全一致才与原片并排列出。可以跳过重复照片、仍然导入，或从回收站恢复。选“取消导入”时，新照片也不会加入图库。一次选中的新文件即使内容相同也会一起保留。
 - 导入时可以随时取消，图库保持原样。
 
+如果导入时文件夹断开，请查看提示中的文件名，重新连接磁盘或恢复读取权限后再导入。
+
 JNL 只记住原片的位置，不会复制，也不会移动。原片文件夹改名后，JNL 会在附近有限范围内核对文件名、大小和已存信息，找到唯一结果时会在离线提示中给出“重新关联”。也可以随时打开[找回原片](topic:relink)。
+
+## 导入中断后
+重新打开这个图库，核对文件名、数量和目标位置。选**继续导入**，JNL 会重新核对原片和重复照片，沿用上次选的胶卷或分卷方式，复用未变动的文件信息，并重新读取当前的 XMP 附属文件。选**放弃导入**只会清除这次请求，原片和已核对的副本都会保留。取消导入也会清除请求。
+
+磁盘断开时，请接回原来的位置再继续。从存储卡拷入时，请再次确认保存位置。若原片或目标胶卷已经变动，请放弃这次导入，重新选择文件。图库被占用时，请先关闭其他写入图库的窗口再重新打开。
+
+在查找文件夹时中断、使用只读图库或不支持文件锁的存储位置、导入胶卷包或运行快捷指令时，没有可继续的文件清单。请先检查图库，再重新执行原来的操作。若提示导入记录损坏，请退出 JNL，将提示中指明的记录文件移到别处保留，再重新导入。
 
 <!-- topic: card -->
 ## 从存储卡导入
 JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”，每个文件拷完都会核对，全部核对完才提示可以取出存储卡。还可以同时另存一份。
+
+如果拷入失败，请先别拔卡。检查两处保存位置，选原来的文件夹重试。JNL 会核对已有副本，内容一致的就不用再拷。
 
 选“直接引用”，拔卡以后照片就会离线。
 
@@ -161,6 +183,7 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 去色罩以后按 `R`，或者选[裁剪](app:command/crop)。
 
 - `X` 切换横竖，`O` 切换参考线，方向键微移，按住 Shift 移得更多。
+- 按 Tab 选中一条边或一个角，用方向键调整裁剪框大小。按 Shift+Tab 往回选。选“四角裁剪”后，方向键只移动选中的角。
 - 按回车完成，按 Esc 放弃这一次裁剪。
 - 比例里有 6×4.5、6×7、XPan 等底片画幅，也有常用的相纸比例。
 - 裁剪不会丢掉画面，随时可以[清除裁剪](app:command/resetCrop)。
@@ -171,9 +194,16 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 - **无**：只留画面，导出裁剪后的区域。
 - **原片**：留下这张自己的片边和齿孔，裁去的部分用边框色遮住。
-- **本卷**：在画面四周放上本卷另一张画格的片边和齿孔，画面本身不变。适合翻拍时没有拍到齿孔的照片。
+- **本卷**会把从一张负片上实测的片边加到本卷选了“本卷”的照片上，按所选边框色显示，保留裁剪后的完整画面。
 
-选“本卷”后，先选一张上下两排齿孔都拍全的画格，整卷共用它的片边。预览、缩略图、导出和打印都带片边，对比时只显示画面。导出时设的长边把片边算在内。
+选择或更换来源前，先选“片边格式”。请用已去色罩的单张负片原片，横竖都可以。原片长边至少 1024 像素、短边至少 320 像素，画面短边至少 256 像素，每边至少露出 8 像素的透明片基。
+
+- **35 毫米**支持全幅、半格和宽幅。要拍到两排齿孔，每排至少有三个完整的孔。只描出实际拍到的齿孔。
+- **120 胶卷**只用于确定是 120 的无齿孔负片，支持 6×4.5、6×6、6×7、6×9、6×12 和 6×17。请拍全画面和四边的透明片基。片基无色时，两侧还要拍到胶片外的背光。软件测量片边宽度，排除片夹，不加齿孔。35 毫米画格缺了齿孔也不会自动切换成 120。
+
+遇到片边太淡、被片夹挡住或没拍全的情况，先检查画幅边界，必要时重新翻拍，多留一点片边，或换一张。取消或读取失败时保留原来的片边。来源离线后，已存储的片边仍可用。
+
+预览、缩略图、试条、导出和打印都带片边，对比时只显示画面。导出尺寸把片边算在内，已加入队列的照片沿用入队时的片边。
 """#)
 
     private static let chinese5 = Chapter(id: "05-negative", text: #"""
@@ -215,6 +245,10 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: density -->
 ## 这张底片曝光够不够
 [底片厚薄](app:command/negativeHealth)会告诉你底片偏薄、正常还是偏厚，对下一次拍摄和冲洗很有用。[密度计](app:command/densitometer)可以读出画面上每一点的密度和分区。
+
+<!-- topic: exposure-bracket -->
+## 用包围曝光恢复高密度底片
+选中同一张底片的两张或三张整张翻拍，选择[合成包围曝光底片](app:command/exposureBracket)。确认前会列出每个文件的身份。JNL 在场景线性数据中注册小幅平移和旋转，从可靠重叠区域测量曝光比例，并保留各张翻拍的未溢出细节。无关、移动、平坦、昏暗、溢出、不兼容或同曝光的翻拍会被拒绝，原片和编辑不会改变。结果是一张 16 位场景线性 TIFF，可直接进入原有显影、打印和导出流程。
 """#)
 
     private static let chinese6 = Chapter(id: "06-colour-balance", text: #"""
@@ -290,6 +324,7 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 - [添加径向蒙版](app:command/addMask)：一个椭圆，适合人脸或一扇窗。
 - 线性渐变适合压暗天空；亮度范围和颜色范围只选中某种亮度或某种颜色。
+- 按 Tab 选中控制点，用方向键微调。移动渐变中点可平移整条渐变，也可以单独调整起点或终点。按住 Shift 移得更多。
 - 几个区域可以相加或相减，组合成一个蒙版。
 - [压四边](app:command/burnEdges)按裁剪后的画面压暗四周，让视线留在中间。
 - “显示蒙版”可以看到蒙版盖住了哪里。
@@ -361,6 +396,7 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 - 扫描里有红外通道时，JNL 用它定位灰尘并直接修复。
 - 没有红外时，灰尘和细小的高光不容易分清。橙色虚线圈是候选，确认以后点“应用候选”，不要的点选后删除。
+- 留意晴空中圈出的浅淡尘点。为了保留星点、胶片颗粒和水面反光，JNL 可能会漏掉附近的灰尘，用画笔补上即可。
 - 黑白银盐胶片会挡住红外线，JNL 会自动改用普通检测。
 
 <!-- topic: fixed-dust -->
@@ -413,9 +449,18 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 - “向下填充”把一格的内容重复到下面所有画格，帧号会依次递增。
 - 从卷尾开始翻拍的，选“从卷尾倒数”。
 - “补齐本卷日期”只填空白的日期，已有的不变。
-- 手机记录应用或表格软件导出的 CSV 可以直接导入，第一行要写列名，按帧号对应。
+- 选择“导入 CSV 或 GPX…”，或把一个本地文件拖到表格上。CSV、TSV 和文本表格需要列名，按帧号对应，没写帧号的按胶卷顺序对应。空白项可以直接填入，已有内容不同时先预览。
 
 单张照片的记录也可以在[信息页](app:panel/record)填写。
+
+## 用 GPX 匹配地点
+1. 按相机显示的时间填写每格的拍摄日期和时分。要限制范围，可先多选照片再打开记录表。
+2. 选择 UTF-8 编码的 GPX 1.0 或 1.1 文件，最多 8 MB、5 万个点。轨迹点或航点的时间需要带 Z 或明确的 UTC 偏移量。
+3. 按分钟输入相机时间相对 UTC 的偏移量。UTC+05:30 填 330，UTC−04:00 填 −240。更新预览后，原来的拍摄时间保持不变。
+4. 对照每格与同一分钟内的第一个点。使用文件中的名称或坐标。缺少时间、拍摄时间重复、轨迹段重叠或轨迹中断时会跳过，不插值，也不联网查询。
+5. 取消勾选不想改的画格。已锁定的画格不会改动。要覆盖已有内容，请勾选“替换已有内容”。按 Esc 取消，也可应用所选修改，整次操作可一步撤销。
+
+GPX 地点只保存在图库中，不写入 CSV、导出的照片或网页相册。手动输入的地点仍会随其他记录导出。
 
 <!-- topic: record-use -->
 ## 记录有什么用
@@ -438,6 +483,8 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: smart-albums -->
 ## 智能相簿
 [新建智能相簿](app:command/newAlbum)按条件自动收集，例如四星以上的 Portra 400。搜索结果也可以用“存为相簿”变成智能相簿。
+
+新建、重命名、修改条件或删除智能相簿，各算一步。撤销删除会恢复相簿和条件。如果删除的是正在查看的相簿，恢复后仍停留在“全部照片”。
 
 <!-- topic: words -->
 ## 标题、说明和关键词
@@ -470,7 +517,7 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- table: export -->
 | 选项 | 可选 |
 | --- | --- |
-| 格式 | JPEG, TIFF |
+| 格式 | JPEG, TIFF, AVIF |
 | 位深 | 8, 16 |
 | 色彩空间 | sRGB, Display P3, Adobe RGB (1998) |
 | 冲印分辨率（dpi） | 200, 240, 300, 360, 600 |
@@ -480,9 +527,20 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 - 存档或者继续修图：16 位 TIFF、Adobe RGB。
 - JNL 不会放大照片。原片不够大时，按原片的大小导出。
 - JPEG 只有 8 位。
+- AVIF 使用独立的品质滑杆，支持 8 位或 10 位输出。它会保留 ICC 配置文件和已写入像素的方向，关闭目录信息后不会写入 XMP。
 - 还没有去色罩的和离线的照片会跳过，并列出来。
 
+选择**以 100% 预览 JPEG**，按主配方查看第一张可以导出的照片。JNL 用实际导出设置生成一份临时 JPEG，再打开它。每个输出像素对应一个屏幕像素。拖动水平和垂直滑块，或用 Tab 键选中滑块后按方向键移动。坐标从左上角算起。调整品质、尺寸或锐化，比较同一处细节。关闭预览即可取消，不会加入队列或写入导出文件夹。
+
+样片显示整份 JPEG 的实际字节数。其余文件按输出尺寸估算，附加方案和不同色彩模式采用粗略估算。颗粒和细节会影响文件大小。合计向上取整到 kB（1,000 字节），不计同名跳过的文件，尺寸未知时会提示。磁盘空间另行检查，会考虑被替换的文件。原片或输出超过一亿像素、JPEG 超过 128 MiB、内存不足或超过系统扫描件上限时无法预览。
+
 要在别的软件里调色，在“画面”中选“平光母片”。JNL 只为已去色罩的负片写出文件名以 `-flat.tif` 结尾的 16 位 TIFF。保留画框、裁剪、拉直、旋转和除尘，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。打开时保留嵌入的密度配置文件。将母片存成方案，切回“成品”选 JPEG，再勾选母片方案，即可一次导出两份。
+
+要在其他 RAW 软件里反转底片，在“画面”中选“线性负片 DNG”。JNL 按已去色罩负片的取景生成一份 `-negative.dng`，打开时仍是负像。保留平场校正、除尘、裁剪、拉直、方向和所选尺寸，略去反转、调色、片边、留白和锐化。反转片、外修副本和未去色罩的画格会跳过。
+
+16 位 RGB 记录的是解码后的线性扫描光量，采用 sRGB 原色和 D65 白点。它无法还原传感器原始采样或拍摄时的场景，也没有套用平光 TIFF 的光学密度变换。白点以上预留一档，超出 0 至 2 的数值会被截断。若软件忽略 +1 EV 的基准曝光，请手动增加一档。比较效果前请关闭自动影调。每边须为 22 至 64000 像素，文件须小于 4 GiB。
+
+**This product includes DNG technology under license by Adobe.**
 
 下次用同样的设置，选[按上次设置导出](app:command/exportPrevious)。
 
@@ -497,6 +555,10 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: queue -->
 ## 导出队列
 [显示导出队列](app:command/exportQueue)可以看到进度和失败的原因。磁盘满了或硬盘断开时，队列会暂停，处理好以后可以继续。导出后又改过的照片，用[重新导出改过的照片](app:command/reexportChanged)。
+
+如果同一路径下换成了另一个文件夹，JNL 会保留导出设置。请重新连接原来的磁盘后重试，或重新选择文件夹来确认新位置。确认替换前，请检查同名文件的处理方式。
+
+单张原片离线时，其他照片会继续导出。[找回原片](topic:relink)后，重试失败的照片。如果导出位置断开，请重新连接磁盘，或给等待中的文件换个文件夹。如果只有最后保存队列这一步失败，请检查磁盘空间和写入权限，然后点“重试保存”。已导出的文件会保留。
 
 <!-- topic: editor -->
 ## 用其他软件修图
@@ -516,11 +578,19 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 把 `jnl develop scans --out prints --roll` 中的 `jnl` 换成上面的路径。这样会把 scans 里的照片当作同一卷，在条件允许时共用片基和白点，去色罩后把 JPEG 写入 prints，不打开图库。用 `jnl presets` 查看预设名称。只有加上 `--overwrite` 才会替换已有文件，原片始终保留。
 
+按 Ctrl-C 可以取消，已导出的照片会保留。写脚本时可加上 `--json`，读到标准输出的最后一行即可看到汇总。诊断信息写到标准错误。如果接收端提前关闭管道，下一次写入时会停止处理。
+
 <!-- topic: shortcuts-export -->
 ## 用快捷指令去色罩并导出
 在 Mac 的快捷指令 App 中添加“去色罩并导出”，传入照片，选好导出文件夹，还可以选一个显影预设。导出的 JPEG 会传给下一个操作。已有同名文件时，那张照片不会导出。只要有一张失败，操作就会报错，已导出的照片会保留。
 
 在 Windows 的 PowerShell 中运行[命令行](topic:command-line)并加上 `--json`，把每张成功照片的 `output` 路径传给下一条命令。
+
+## 打印机与相纸软打样
+
+在“设置”的“打印机与相纸软打样”中选择打印机或相纸 ICC 配置，并选择渲染意图。可以用红色标出配置无法重现的颜色。软打样只改变预览，导出、缩略图、打印载荷和原片像素都保持不变。
+
+如果配置被移动或损坏，JNL 会保留普通预览，并在设置中说明原因。请重新选择配置。可选感知、相对色度、饱和度和绝对色度四种渲染意图。
 """#)
 
     private static let chinese15 = Chapter(id: "15-contact-sheets", text: #"""
@@ -539,6 +609,17 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 [打印照片](app:command/printPhotos)每页放一张，自动选择横竖方向。“适合纸张”完整显示照片，“填满”会裁掉放不下的部分。打印机、纸张和份数在系统的打印窗口里选择。
 
 颜色由打印机驱动管理，可能和屏幕不完全一样。先打一张小的试试。
+
+### 拼接照片
+
+选中 2 至 6 张已显影的照片，在“编辑”菜单中选择[拼接照片](app:command/composeFrames)。也可以在[打印照片](app:command/printPhotos)中打开，或者右击选中的照片，在“修图与打印”里打开。所有原片都要在线。
+
+点按箭头前移或后移照片，也可以用 Tab 键移到按钮上，按空格键调整。横排时各张等高，竖排时各张等宽，以最小的那张为准，不放大。每张保留自己的裁切、旋转和显影效果。间距按共同边长的百分比计算，设为零时两张紧贴。
+
+预览下方显示像素尺寸。单张原片最多 8000 万像素，还受电脑性能限制。拼图最多 4800 万像素，长边不超过 30000 像素。完整尺寸太大时，可以缩小长边。
+
+- 点按**导出拼图**并选好文件夹后，拼图会加入队列，按所选色彩空间生成一个 JPEG 或 16 位 TIFF 文件。重名时自动加序号。文件不含原片信息。可在导出队列中取消或重试。队列保留当时的顺序和调整。原片或校正资料变更后，请重新拼接。
+- 点按**打印**，按所选边距把整张拼图放在一页上，以 sRGB 发送。两种操作都不会更改胶卷或单张照片。
 
 <!-- topic: web-album -->
 ## 网页相册
@@ -561,6 +642,8 @@ JNL 不直接控制相机。它盯着一个文件夹，相机软件把照片存�
 - 同时拍 RAW 和 JPEG 时，JNL 只收 RAW。
 - 最新一张过曝、欠曝或者可能失焦时会提醒你，趁底片还在片夹里可以重拍。
 
+在联机栏的**联机翻拍选项 → 边角对焦与照明**中检查最新一张，即使你正在看之前的照片。窗口打开后会固定显示这张照片的文件名。要检查之后收到的照片，请重新打开窗口。[可以对比多张细节丰富的画格，也可以拍空片夹测光](02-scanner.zh-Hans.md)。随时可以取消，不影响收片和导出。
+
 再选一次同一个命令就会结束，已经收进来的照片都留在图库里。
 
 <!-- topic: tether-export -->
@@ -570,6 +653,17 @@ JNL 不直接控制相机。它盯着一个文件夹，相机软件把照片存�
 每张新照片首次分析完成后就会加入导出队列。联机栏显示已导出和失败的张数。如果整卷的片基、白点或共用密度范围改变了照片的样子，联机栏会提示有几张需要更新。点“重新导出”只更新这几张，仍按选好的方式处理同名文件。
 
 磁盘已满或找不到导出文件夹时，自动导出会停止，收片照常。检查队列后，可以在联机翻拍选项里重新打开自动导出。结束联机翻拍后，队列里的照片会继续导出。
+
+<!-- topic: three-light -->
+## 三色光翻拍同一格底片
+压平底片，固定相机，锁定对焦、光圈和白平衡。每格分别用红、绿、蓝三种光各拍一张，每种灯光保持各自的曝光设置。用连续编号保存整张原片。联机翻拍时请等文件传完。合成不会改变联机选项。如果不想单独导出每次翻拍，请自行关闭自动导出。
+
+1. 用均匀的中性目标或没有底片的空光路校准。相机、光源、拍摄设置、解码方式和平场要与翻拍时一致。取一块干净、没有过曝的区域，测量各灯对应线性通道的中位数。用同一个目标值分别除以实测值。红、绿、蓝读数为 0.25、0.50、0.40，目标值为 0.50 时，三个增益依次填 2、1、1.25。不要用画面平均颜色或橙色片基校准。
+2. 在同一胶卷和文件夹中选 3 到 36 张整张原片，选择[合成 RGB 底片](app:command/threeLight)。每三张按文件名分组，与传输完成顺序无关。逐组核对文件名，选实际亮灯顺序。漏拍、重复或混入别的照片时，请取消并重新选择。后来收到的照片不会加入这次合成。
+3. 填入三个校准增益并确认。JNL 在显影前读取全分辨率线性 sRGB 中与灯光对应的通道。单色相机的三个通道相同。以红光为基准校正小幅平移和旋转，裁掉未覆盖的边缘。高光超出白点时，三个通道按相同比例缩小。单色照片本身无法识别灯光，只有确定顺序和校准值时才确认。
+4. 每组生成一张尚未去色罩的 16 位线性 sRGB TIFF，在原片旁新建的 RGB 文件夹中保存。按彩色负片去色罩后即可打印或导出。撤销会从图库移除这一批合成照片，保留文件以便重做。
+
+原片不完整、重复、曝光截断、尺寸不同、细节不足或移动过大时无法合成。请检查分组、曝光和对齐，必要时重拍，让画面各处都有清晰细节。取消或失败时不会添加照片。为临时文件和全部 TIFF 留出磁盘空间。意外中断后，先查看是否已有完整的 RGB 文件夹。
 """#)
 
     private static let chinese17 = Chapter(id: "17-backup-moving", text: #"""
@@ -580,6 +674,16 @@ JNL 不直接控制相机。它盯着一个文件夹，相机软件把照片存�
 - 图库：所有的调整、评分、记录和相簿。
 
 在[设置](app:settings)的“图库”里选择备份文件夹，最好在另一块硬盘上。JNL 每天会备份图库、显影预设、分帧模板、LUT、相簿、翻拍台设置和导出队列。想立刻备份，选[现在备份](app:command/backupNow)。
+
+<!-- topic: library-check -->
+## 检查图库
+在[设置](app:settings)中选“检查图库”，只读取本机文件。只有能访问上级文件夹时才会报告文件缺失。若文件夹或磁盘不可用，请重新连接再检查。原片已移动时，用[找回原片](app:command/findOriginals)重新定位。
+
+可另选一个胶卷文件夹，列出可能未被引用的文件。JNL 会核对所有胶卷中的引用，包括虚拟副本和废纸篓。请自行查看候选文件，检查不会导入或删除文件。
+
+大小和日期相同也无法确认内容没变。勾选“读取完整文件，计算 SHA-256”，预览并确认“记录校验值”，以后再做完整检查就能与这次的记录比较。
+
+可以按原片名称补全图库中的空文件名。修改日期有变化时，若校验值相符，还可以更新图库中记录的日期。核对列表后选“备份并应用”，原片不会改名或改写。可以撤销这一步，或在[从备份文件夹恢复](app:command/restoreArchive)中选择显示的文件夹，再重新打开 JNL。
 
 <!-- topic: new-computer -->
 ## 搬到新电脑
@@ -652,6 +756,8 @@ JNL 会先问你，不会直接覆盖。你可以从最近的备份恢复，也�
 
 <!-- topic: browse-keys -->
 ## 浏览
+按住 `\` 查看原片，松开就回到显影后的照片，不用等原片载入。想一直看原片，轻按一下 `\`，再按一下返回。
+
 <!-- table: browse-keys -->
 | 操作 | macOS | Windows |
 | --- | --- | --- |
@@ -698,6 +804,8 @@ JNL 会先问你，不会直接覆盖。你可以从最近的备份恢复，也�
 
 <!-- topic: tool-keys -->
 ## 裁剪和除尘
+打开[裁剪](app:command/crop)或[色卡校准](app:command/calibrate)后，按 Tab 切换控制点。方向键每次移动画面宽度或高度的 0.25%，按住 Shift 每次移动 2.5%。X 从左边算起，Y 从上边算起。
+
 <!-- table: tool-keys -->
 | 操作 | macOS | Windows |
 | --- | --- | --- |
@@ -744,6 +852,7 @@ JNL 会先问你，不会直接覆盖。你可以从最近的备份恢复，也�
 | --- | --- | --- |
 | 导入胶片… | `⌘I` | `Ctrl+I` |
 | 联机翻拍… | `⌘T` | `Ctrl+T` |
+| 合成 RGB 底片… | `⇧⌘G` | `Ctrl+Shift+G` |
 | 导出当前照片… | `⇧⌘E` | `Ctrl+Shift+E` |
 | 按上次设置导出 | `⌥⇧⌘E` | `Ctrl+Alt+Shift+E` |
 | 显示导出队列 | `⇧⌘J` | `Ctrl+Shift+J` |
@@ -895,9 +1004,10 @@ JNL turns camera copies and scans of film into positives. The originals stay whe
 2. Click a photo and choose [Develop negative](app:command/convert). The orange goes and the negative becomes a positive.
 3. If the picture is tilted or shows the film edge, choose [Fit to film frame](app:command/fitFrame).
 4. If the colour is off, open [White balance](app:panel/whiteBalance) and move Temperature and Tint. If it is too light or too dark, move Exposure in [Tone](app:panel/tone).
-5. Choose [Export current photo](app:command/exportSelection) and check the format and the folder.
+5. With just this photo selected, [Export current photo](app:command/exportSelection) exports only this photo. To finish your first roll, use the option below the photo to develop the remaining negatives and export all the photos. Slides and finished photos keep their edits.
+6. Check how many photos and files you will get and where they will go. For full-size JPEGs, the starting settings are sRGB and 95% quality. Extra plans add files. Choose **Add to queue** to start writing, or cancel to keep editing.
 
-Once you like one photo, choose [Develop all](app:command/batch) for the rest.
+You can close the hint. To come back later, open the roll’s menu and choose [Export roll](app:command/exportRoll). If negatives were skipped, choose **Convert first**. Relink any offline originals. To develop the visible photos without exporting, choose [Develop all](app:command/batch).
 
 <!-- topic: window -->
 ## The window
@@ -909,6 +1019,7 @@ Once you like one photo, choose [Develop all](app:command/batch) for the rest.
 <!-- topic: undo -->
 ## If something goes wrong
 - [Undo](app:command/undo) goes back one step. Changes to a whole roll count as one step.
+- [Undo](app:command/undo) and [Redo](app:command/redo) name the edit they will change. In Develop, open History to jump between the last 200 steps. A new edit after Undo replaces the steps ahead.
 - [Reset adjustments](app:command/reset) removes all adjustments of the photo. A negative turns orange again; just develop it once more.
 - [Lock development](app:command/lock) protects a finished photo from every adjustment and roll command.
 - To try another look, first choose [Save development snapshot](app:command/saveSnapshot), or [Create virtual copy](app:command/virtualCopy) to keep both.
@@ -974,6 +1085,13 @@ The result is a new TIFF beside the originals. The shots stay as they are, and b
 
 If the software has already made a positive, choose [Treat as slide film](app:command/treatAsSlide). Do not develop it again.
 
+<!-- topic: copy-check -->
+## Check a copy stand
+Select a scan and open **Frame → Corner focus and lighting**, or expand [Negative Density](app:command/negativeHealth). Verify the film aperture first. Keep the holder, perforations and borders outside it. The positions follow the named frame’s rotation and mirror before the final crop. Neither check edits the photo or changes flat-field calibration.
+
+- **Compare roll** looks for the same weaker corner or pair of adjacent corners across at least three different, detailed scans made with the same setup. It compares each corner with the center and opposite corner. Versions of one photo count once. A soft portrait, grain, low resolution, clipping or missing detail may leave too little evidence. Try different subjects with detail across the frame. Check film flatness and camera alignment, then refocus on the grain. A repeated pattern alone cannot identify the cause.
+- **Measure as blank** is only for a scan of the empty holder over the light. Select that file and confirm the aperture, setting it manually if needed. The check compares opposite sides across the middle 75% of the aperture. A difference of 0.30 EV or more gives the darker side. Symmetric lens falloff cancels out. Center the light, check the diffuser and measure again. A smooth scene can resemble a blank. Never use a photograph to judge the light.
+
 <!-- topic: strips -->
 ## Several frames in one scan
 Choose [Split film strip](app:command/split). JNL finds the frames; you can also use a template or drag the borders. Splitting only stores where the frames are. The file stays whole.
@@ -982,6 +1100,8 @@ Choose [Split film strip](app:command/split). JNL finds the frames; you can also
 ## Files JNL opens
 - RAW: NEF, NRW, CR2, CR3, ARW, DNG, RAF, RW2, ORF, PEF.
 - Pictures: TIFF, JPEG, PNG, HEIC, HEIF, BMP.
+
+On Windows, reduced previews of newly imported linear DNG scans show the whole scan before cropping. Earlier imports keep their previous preview area so saved developments stay consistent. Full-size exports still read the whole scan.
 """#)
 
     private static let english3 = Chapter(id: "03-import", text: #"""
@@ -991,15 +1111,26 @@ Choose [Split film strip](app:command/split). JNL finds the frames; you can also
 Choose [Import film](app:command/importPhotos), or drop a folder on the window.
 
 - With several folders you can make one roll of each, or put everything into one.
-- A RAW file and a JPEG of the same name count as one photo. JNL uses the RAW file.
-- JNL tells you about photos that are already in the library. Those in the trash can be restored at once.
+- Keep RAW and JPEG pairs together. Both files can be imported. [Find New Photos](app:command/findNewPhotos) prefers RAW when both are present.
+- Before adding photos, JNL lists paths already in the library. A renamed copy appears beside its original only after every byte matches. Choose Skip duplicates, Import anyway or restore photos from the trash. Cancel import stops the whole selection, including new photos. Files new to the library stay together even if their contents match.
 - You can cancel at any time. The library then stays as it was.
 
+If a folder becomes unavailable while JNL reads it, reconnect the drive or restore read access, then import again. Check the filename in the alert.
+
 JNL remembers where the originals are. It does not copy or move them. If a roll folder is renamed, JNL checks nearby folders within a bounded range and offers “Relink” when the names, sizes and saved file information identify one place. You can always use [Finding originals](topic:relink).
+
+## After an interruption
+When you reopen this library, check the filename, count and destination. Choose **Resume import** to check the originals and review duplicates again. JNL remembers your roll or folder grouping and reuses unchanged file information. It reads the current XMP sidecars. **Discard import** clears the request and keeps every original and verified copy. Cancelling also clears the request.
+
+If media are missing, reconnect them in the same location and resume. For card copies, confirm the destinations again. If a file or the destination roll has changed, discard the request and select the files again. Close any other writer before reopening a locked library.
+
+The initial folder search, read-only libraries, storage without file locking, roll packages and Shortcuts actions have no resumable file list. Check the library and restart the original action. If JNL reports a damaged import record, quit and set that named record aside before trying again.
 
 <!-- topic: card -->
 ## From a memory card
 JNL asks whether to copy the files to a disk first. If you do, every file is checked after copying, and JNL tells you when the card can be removed. You can save a second copy at the same time.
+
+If a copy fails, keep the card connected. Check both destinations and retry with the same folders. JNL checks the copies already there and reuses those that match.
 
 If you use the files on the card directly, the photos go offline when the card is removed.
 
@@ -1043,6 +1174,7 @@ The frame is the part of the film that holds the picture. The film edge and the 
 After developing, press `R` or choose [Crop](app:command/crop).
 
 - `X` switches the orientation, `O` changes the guide, the arrow keys nudge the crop, and Shift makes larger steps.
+- Press Tab to reach an edge or corner, then use the arrows to resize the crop. Shift+Tab goes back. In “Perspective crop” the arrows move just the selected corner.
 - Return finishes. Esc discards this crop.
 - The ratios include film formats such as 6×4.5, 6×7 and XPan, and common paper sizes.
 - Nothing is lost. [Clear crop](app:command/resetCrop) brings the whole frame back.
@@ -1053,9 +1185,16 @@ After developing, press `R` or choose [Crop](app:command/crop).
 
 - **None**: only the picture, exported as cropped.
 - **Own**: keeps this frame’s own film edge and sprocket holes. The border color covers what is cropped away.
-- **Roll**: puts the film edge and sprocket holes of another frame of this roll around the picture. The picture stays the same. Use it for photos scanned without their holes.
+- **Roll** adds the edge measured on one negative to the photos set to “Roll”. It keeps the cropped picture intact and uses your chosen border color.
 
-With “Roll”, first choose a frame that shows both rows of sprocket holes in full. The whole roll shares its edge. The preview, thumbnails, exports and prints show it; comparisons show only the picture. A long edge set for the export includes the film edge.
+Set “Read edge as” before choosing or changing the source. Use a developed, single-frame scan with at least 1024 pixels on the long side and 320 on the short side, in either orientation. The picture inside must be at least 256 pixels on its shorter side. Leave at least 8 pixels of clear film around each side.
+
+- **35 mm** accepts full, half and panoramic frames. Include both rows of sprocket holes. Each row needs at least three complete holes in the scan. JNL traces the holes it sees.
+- **120 film** is for a known unperforated negative in 6×4.5, 6×6, 6×7, 6×9, 6×12 or 6×17. Show clear film on all four sides. If the base is neutral, also include a strip of light beyond both film edges. JNL measures the margins and leaves out the holder. The result has no holes. A missing row on a 35 mm scan never switches the format to 120.
+
+If the edge is too faint, covered by a holder or cut off, check the aperture first. Try a wider scan or another negative if needed. Cancelling or failing a measurement keeps the previous edge. A saved edge still works when its source is offline.
+
+The preview, thumbnails, test strip, exports and prints show the edge. Comparisons show only the picture. Export size includes the edge. Jobs already in the queue keep the edge selected when they were added.
 """#)
 
     private static let english5 = Chapter(id: "05-negative", text: #"""
@@ -1097,6 +1236,10 @@ Fog, dull days and night scenes contain no white, and forcing one looks wrong. W
 <!-- topic: density -->
 ## Was the film exposed well?
 [Negative Density](app:command/negativeHealth) tells you whether a negative is thin, normal or dense, which helps with the next roll. The [Densitometer](app:command/densitometer) reads density and zone anywhere in the photo.
+
+<!-- topic: exposure-bracket -->
+## Recovering a dense negative from exposure brackets
+Select two or three whole scans of the same negative and choose [Combine exposure bracket](app:command/exposureBracket). The review lists each file identity before any write. JNL registers small translations and rotations, measures scene-linear exposure ratios from reliable overlap, and keeps unclipped detail from every capture. It refuses unrelated, moved, flat, dim, clipped, incompatible or same-exposure scans and leaves the originals and their edits unchanged. The result is one 16-bit scene-linear TIFF accepted by the normal develop, print and export paths.
 """#)
 
     private static let english6 = Chapter(id: "06-colour-balance", text: #"""
@@ -1172,6 +1315,7 @@ In the darkroom, more light makes a part of the print darker, and holding light 
 
 - [Add radial mask](app:command/addMask): an ellipse, for a face or a window.
 - A linear gradient darkens a sky. The luminance and colour ranges select only certain tones or colours.
+- Tab to a handle and use the arrows to adjust it. Move a gradient by its midpoint, or adjust its start and end separately. Hold Shift for larger steps.
 - Areas can be added to a mask or taken away from it.
 - [Burn the edges](app:command/burnEdges) darkens the border of the cropped picture and keeps the eye inside.
 - “Show mask” shows what a mask covers.
@@ -1243,6 +1387,7 @@ Choose [Detect dust](app:command/detectDust). It works on several photos at once
 
 - If the scan has an infrared channel, JNL uses it to find dust and repairs it at once.
 - Without infrared, dust and tiny highlights look alike. Orange dashed circles are proposals. Check them, delete the wrong ones and click “Apply proposals”.
+- Check faint specks against a clear sky. To preserve stars, film grain and glints on water, JNL may skip nearby dust. Use the brush for any it misses.
 - Silver black-and-white film blocks infrared light, so JNL then uses the normal way.
 
 <!-- topic: fixed-dust -->
@@ -1295,9 +1440,18 @@ The [Frame log](app:command/frameLog) holds date, aperture, shutter, lens, place
 - “Fill Down” repeats a cell in all frames below; frame numbers count up.
 - If you copied the film from its end, choose “Count down from the end”.
 - “Fill missing dates” fills only empty dates.
-- CSV files from phone apps and spreadsheets can be imported. The first row must hold the column names, and rows are matched by frame number.
+- Choose “Import CSV or GPX…” or drop a single local file on the table. CSV, TSV and text tables need column names. Rows match by frame number, or by film order when unnumbered. Empty fields are filled directly. If values conflict, review them before replacing anything.
 
 You can also fill in a single photo on the [Info page](app:panel/record).
+
+## Match places from GPX
+1. Enter the date and time shown on the camera for each frame. To limit the roll, select several photos before opening the log.
+2. Choose a UTF-8 GPX 1.0 or 1.1 file with timed track points or waypoints. The limit is 8 MB and 50,000 points. Each time needs Z or an explicit UTC offset.
+3. Enter the camera’s UTC offset in minutes. For UTC+05:30 enter 330, for UTC−04:00 enter −240. Update the preview. The written times stay as they are.
+4. Check each frame against the first point in the same minute. JNL uses its name or coordinates. It skips missing or repeated frame times, overlapping segments and gaps. It never interpolates or looks up a place online.
+5. Uncheck unwanted rows. Locked frames stay untouched. Replacing existing values requires turning on “Replace existing values”. Cancel with Escape or apply the checked changes in one undoable step.
+
+GPX places stay in the library. They are omitted from CSV, exported photos and web albums. A place you type yourself is an ordinary exportable note.
 
 <!-- topic: record-use -->
 ## What records are good for
@@ -1320,6 +1474,8 @@ An album collects photos from different rolls, such as “Kyoto” or “To prin
 <!-- topic: smart-albums -->
 ## Smart albums
 A [New smart album](app:command/newAlbum) fills itself by rules, for example every Portra 400 photo with four stars or more. “Save as album” turns a search into one.
+
+Creating, renaming, changing the rules or deleting a smart album each takes one step. Undo brings back a deleted album and its rules. You stay in All Photos if you were looking at that album.
 
 <!-- topic: words -->
 ## Title, caption and keywords
@@ -1352,7 +1508,7 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 <!-- table: export -->
 | Option | Choices |
 | --- | --- |
-| Format | JPEG, TIFF |
+| Format | JPEG, TIFF, AVIF |
 | Bit depth | 8, 16 |
 | Colour space | sRGB, Display P3, Adobe RGB (1998) |
 | Print resolution (dpi) | 200, 240, 300, 360, 600 |
@@ -1362,9 +1518,20 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 - For an archive or more editing: 16-bit TIFF and Adobe RGB.
 - JNL never enlarges a photo. If the original is smaller, its own size is used.
 - JPEG always has 8 bits.
+- AVIF has its own quality slider and supports 8-bit or 10-bit output. It keeps the ICC profile and baked orientation, and omits XMP when catalogue metadata is off.
 - Photos that are not developed or are offline are skipped and listed.
 
+Choose **Preview JPEG at 100%** to inspect the first ready photo with the main JPEG recipe. JNL encodes one temporary file with the actual export settings and reopens it. Each output pixel occupies one display pixel. Use the horizontal and vertical sliders or focus them with Tab and press the arrow keys. Coordinates start at the top left. Adjust quality, size or sharpening to compare the same part of the picture. Close the preview to cancel. Nothing enters the queue or the export folder.
+
+The sample’s byte count covers the complete JPEG. JNL estimates the other files by output dimensions, with rough figures for extra plans and different colour modes. Grain and detail can change the result. Totals round up to whole kB (1,000 bytes), exclude same-name skips and flag missing sizes. The separate disk-space check accounts for replaced files. Preview is unavailable above 100 million source or output pixels, above 128 MiB per JPEG or when memory is tight. The platform’s scan limit also applies.
+
 For grading in another app, choose **Picture → Flat master**. JNL writes a 16-bit TIFF ending in `-flat.tif` for each developed negative. It keeps framing, crop, straightening, rotation and dust repairs. It skips white balance, tone, curves, the mixer, grading, LUTs, masks, black-and-white toning, sharpening and margins. Keep the embedded density profile when opening it. To get both files, save the master as a plan, switch back to **Finished**, choose JPEG and tick the master plan.
+
+To invert a scan in another RAW developer, choose **Picture → Linear negative DNG**. JNL uses the framing of each developed negative and saves a new `-negative.dng`. The file still looks negative. It keeps flat-field correction, dust repairs, crop, straightening, orientation and the selected size. It omits inversion, colour edits, film edges, margins and sharpening. Slides, retouched copies and undeveloped frames are skipped.
+
+The 16-bit RGB samples store linear scan light in sRGB primaries (D65). The scanner or camera decoder has already interpreted the input. The original sensor mosaic and the scene in front of the film cannot be recovered. Unlike the flat TIFF, this file contains no optical density transform. JNL reserves one stop above white. Values outside 0–2 are clipped. If your developer ignores the +1 EV baseline, raise exposure one stop. Disable automatic tone adjustments before comparing applications. Each side must be 22–64,000 pixels and the file must fit below 4 GiB.
+
+**This product includes DNG technology under license by Adobe.**
 
 Next time, [Export with Previous Settings](app:command/exportPrevious) does the same again.
 
@@ -1379,6 +1546,10 @@ Save settings you use often as plans, and tick several to export them all at onc
 <!-- topic: queue -->
 ## The export queue
 [Show export queue](app:command/exportQueue) shows progress and the reason for a failure. If the disk is full or disconnected, the queue pauses and can go on later. For photos you changed after exporting, choose [Export changed photos again](app:command/reexportChanged).
+
+If a different folder appears at the selected path, JNL keeps the export settings open. Reconnect the original drive and try again, or select the new folder explicitly. Check the same-name setting before confirming a replacement.
+
+If one original goes offline, the other photos continue. [Find the original](topic:relink), then retry the failed photo. If the destination disappears, reconnect it or choose another folder for the waiting files. If only the final queue save failed, check free space and write permissions, then choose “Retry save”. Completed files stay in place.
 
 <!-- topic: editor -->
 ## Other editing software
@@ -1398,11 +1569,19 @@ Run `'/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl' --help` on macO
 
 Use the same path in place of `jnl` in `jnl develop scans --out prints --roll`. This develops all scans as one roll, shares the film base and white point where possible, and writes JPEGs to prints without opening the library. Use `jnl presets` for preset names. Existing files are kept unless you pass `--overwrite`. Originals are always protected.
 
+Press Ctrl-C to stop. Finished exports stay in place. For scripts, add `--json` and read standard output to the end for the summary. Diagnostics go to standard error. If the reader closes early, the next write stops the batch.
+
 <!-- topic: shortcuts-export -->
 ## Develop and export with Shortcuts
 On Mac, add “Develop and Export” in Shortcuts. Pass in photos, choose an export folder and optionally a development preset. The action returns the finished JPEGs to the next action. A file with the same name stops that photo from exporting. If any photo fails, the action reports an error and keeps the successful exports.
 
 On Windows, run the [command line](topic:command-line) in PowerShell with `--json`. Pass each successful record’s `output` path to the next command.
+
+## Printer and paper soft proof
+
+Open Settings and choose a printer or paper ICC profile under **Printer and paper soft proof**. The preview uses the selected rendering intent and can mark colours outside the profile in red. This is a view-only transform. Exports, thumbnails, print payloads and the original scan remain unchanged.
+
+If the profile is moved or damaged, JNL leaves the normal preview visible and explains the problem in Settings. Choose the profile again after moving it. Perceptual, relative colorimetric, saturation and absolute colorimetric intents are available.
 """#)
 
     private static let english15 = Chapter(id: "15-contact-sheets", text: #"""
@@ -1421,6 +1600,17 @@ On Windows, run the [command line](topic:command-line) in PowerShell with `--jso
 [Print Photos](app:command/printPhotos) puts one photo on each page and turns the page as needed. “Fit paper” shows the whole photo. “Fill” cuts off what does not fit. Printer, paper and copies are chosen in the print window of the system.
 
 The printer driver looks after the colours, so they may differ from the screen. Try a small print first.
+
+### Combine frames
+
+Select two to six developed photos. Choose **Edit** → [Combine Frames](app:command/composeFrames). You can also start in [Print Photos](app:command/printPhotos) or in the output submenu on a selected photo. All originals must be online.
+
+Use the arrow buttons to move a frame earlier or later, or focus a button with Tab and press Space. Choose a row or a column. A row matches heights and a column matches widths, without enlarging the smallest frame. Each crop, rotation and development stays intact. The gap is a percentage of that common side. Set it to zero for touching edges.
+
+Check the pixel dimensions under the preview. A source can have up to 80 megapixels, subject to the computer’s limit. The combined picture can have up to 48 megapixels and a 30,000 px long edge. If full size is too large, choose a shorter edge.
+
+- **Export Picture** queues one new JPEG or 16-bit TIFF in the chosen colour space. Choose a folder. JNL adds a number if the name is taken. The file contains no source metadata. Cancel or retry in the export queue. It keeps the order and edits you chose. If a scan or calibration changes, combine the frames again.
+- **Print** fits the whole picture on one sheet with the chosen margin. The printer receives sRGB. Neither action changes the roll or the individual photos.
 
 <!-- topic: web-album -->
 ## Web albums
@@ -1443,6 +1633,8 @@ JNL does not control the camera. It watches a folder, and takes in every photo t
 - If you shoot RAW and JPEG together, JNL takes only the RAW file.
 - JNL warns you if the newest copy is overexposed, underexposed or perhaps out of focus, while the film is still in the holder.
 
+In the capture bar, open **Tethered capture options → Corner focus and lighting** to check the latest file, even if you are viewing an earlier one. The filename stays fixed while the panel is open. Reopen it after the next capture. [Compare several detailed frames or measure an empty gate](02-scanner.en.md). Cancel at any time. Capture and export continue.
+
 Choose the same command again to stop. The photos stay in the library.
 
 <!-- topic: tether-export -->
@@ -1452,6 +1644,17 @@ Turn on “Convert negatives”, choose a writable export folder and select the 
 Each new photo joins the export queue once its first analysis finishes. The bar counts exports and failures. If the roll’s film base, white point or shared range changes a picture, the bar counts it as out of date. Choose “Export again” to update just those photos using the same file conflict rule.
 
 A full disk or a missing folder stops auto export. Photos keep coming in. Check the queue, then turn auto export back on in the capture options. Ending capture lets queued files finish.
+
+<!-- topic: three-light -->
+## One negative under three lights
+Keep the film flat and the camera fixed. Lock focus, aperture and white balance. Photograph each frame three times under separate red, green and blue lights. Use consistent exposure settings for each light. Save whole originals with increasing file numbers. For tethering, wait for the files to finish arriving. Capture settings stay as chosen. Turn off auto export yourself if you do not want separate exports of the exposures.
+
+1. Calibrate with a uniform neutral target or a clear light path without film. Use the same camera, lights, settings, decoder and flat field as the scans. Measure the matching linear channel for each light, using the median of a clean, unclipped area. Divide one target level by each reading. For readings 0.25, 0.50 and 0.40 and a target of 0.50, enter 2, 1 and 1.25 in R, G, B order. Never balance the average colour of the scene or the orange mask.
+2. Select 3 to 36 whole originals in one folder and roll. Choose [Combine RGB exposures](app:command/threeLight). The groups follow filename order, even when transfers finish out of order. Check every name and choose each group’s actual light order. Cancel and reselect if a shot is missing, repeated or unrelated. Later arrivals stay outside this review.
+3. Enter your three calibrated gains and confirm. JNL reads the matching component of each full-resolution linear sRGB scan before development. On a monochrome camera the components are equal. It aligns small shifts and turns against red, trims the uncovered edges and reduces all channels by the same factor if highlights exceed white. Only confirm if you know the order and calibration. Monochrome files alone cannot identify the light.
+4. Each group adds one undeveloped 16-bit linear sRGB TIFF in a new RGB folder beside the originals. Convert it like a colour negative to print or export. Undo removes the batch from the library and keeps its files for Redo.
+
+JNL refuses incomplete, duplicate, clipped or mismatched shots, weak detail and excessive movement. Check the group, exposure and alignment. Reshoot with visible detail across the frame if needed. A cancelled or failed batch adds no photos. Keep space available for temporary files and all TIFFs. After an interruption, look for a complete RGB folder before trying again.
 """#)
 
     private static let english17 = Chapter(id: "17-backup-moving", text: #"""
@@ -1462,6 +1665,16 @@ A full disk or a missing folder stops auto export. Photos keep coming in. Check 
 - The library: all adjustments, ratings, records and albums.
 
 Choose a backup folder under Library in [Settings](app:settings), best on another disk. Every day JNL backs up the library, presets, strip templates, LUTs, albums, copy stand settings and the export queue. To do it at once, choose [Back up now](app:command/backupNow).
+
+<!-- topic: library-check -->
+## Check the library
+In [Settings](app:settings), choose **Check library**. This reads local files only. A missing file has a reachable parent folder. If the folder or drive is unavailable, reconnect it and check again. Use [Find originals](app:command/findOriginals) for moved scans.
+
+Optionally choose a roll folder to list possible unreferenced files. JNL checks references across all rolls, including copies and trash. Review candidates yourself. The check never imports or deletes files.
+
+Matching size and date cannot establish that the contents are unchanged. Select **Read entire files for SHA-256** and review **Record checksums** to set a baseline for future checks. Only a later full check can verify a match.
+
+You can fill an empty catalog filename from the original or update a changed modification date when the checksum matches. Review the list, then choose **Back up and apply**. This never renames or edits an original. Undo the step, or choose the displayed folder under [Restore from backup folder](app:command/restoreArchive) and reopen JNL.
 
 <!-- topic: new-computer -->
 ## Move to a new computer
@@ -1534,6 +1747,8 @@ With two displays, choose [Show photo on second display](app:command/secondDispl
 
 <!-- topic: browse-keys -->
 ## Browsing
+Hold `\` to see the original scan. Release to return to the developed photo, even if the scan is still loading. To keep the original on screen, tap `\` once and tap again to return.
+
 <!-- table: browse-keys -->
 | Action | macOS | Windows |
 | --- | --- | --- |
@@ -1580,6 +1795,8 @@ With two displays, choose [Show photo on second display](app:command/secondDispl
 
 <!-- topic: tool-keys -->
 ## Crop and dust
+Choose [Crop](app:command/crop) or [Calibrate with color chart](app:command/calibrate), then press Tab to move between handles. The arrow keys move a handle by 0.25% of the picture, or 2.5% with Shift. X and Y give the position from the left and top edges.
+
 <!-- table: tool-keys -->
 | Action | macOS | Windows |
 | --- | --- | --- |
@@ -1626,6 +1843,7 @@ With two displays, choose [Show photo on second display](app:command/secondDispl
 | --- | --- | --- |
 | Import film… | `⌘I` | `Ctrl+I` |
 | Tethered capture… | `⌘T` | `Ctrl+T` |
+| Combine RGB exposures… | `⇧⌘G` | `Ctrl+Shift+G` |
 | Export current photo… | `⇧⌘E` | `Ctrl+Shift+E` |
 | Export with Previous Settings | `⌥⇧⌘E` | `Ctrl+Alt+Shift+E` |
 | Show export queue | `⇧⌘J` | `Ctrl+Shift+J` |
@@ -1767,5 +1985,71 @@ Choose [Reveal diagnostic log](app:command/revealLog) and attach the log to your
 
     package static let english: [Chapter] = [
         english0, english1, english2, english3, english4, english5, english6, english7, english8, english9, english10, english11, english12, english13, english14, english15, english16, english17, english18, english19,
+    ]
+
+    private static let traditional0 = Chapter(id: "00-start-here", text: #"""
+# 五分鐘得到第一張正片
+JNL 能把翻拍或掃描的底片轉成正片。原始檔會留在原處，內容不變，顯影步驟都可以還原。
+
+1. 在「檔案」選單中選取[匯入底片](app:command/importPhotos)，選擇放底片的資料夾。也可以把資料夾直接拖進視窗。每個資料夾各成一卷。
+2. 點選一張照片，再選[去色罩](app:command/convert)。橙色消失，負片就變成正片。
+3. 畫面歪斜或露出片邊時，選[框到畫格](app:command/fitFrame)。
+4. 顏色偏了，可在[白平衡](app:panel/whiteBalance)調整色溫和色調。太亮或太暗時，在[基礎調整](app:panel/tone)改變曝光。
+5. 只選取一張時，[匯出目前照片](app:command/exportSelection)只會處理這張。若要匯出第一卷，請在照片下方選擇匯出整卷。JNL 會先為剩下的負片去色罩，反轉片和已顯影的照片保持原樣。
+6. 確認照片張數、檔案數和儲存位置。預設為原始尺寸的 JPEG、sRGB 色域、95% 品質。勾選其他方案會多產生檔案。選取**加入匯出佇列**才會寫入，也可以取消並繼續調整。
+
+可以隨時關閉提示。日後請在膠卷選單中選[匯出整卷](app:command/exportRoll)，若有尚未去色罩的負片，請選**先去色罩**。原始檔離線時，請先重新連結。若只要處理目前看得到的負片，請選[全部去色罩](app:command/batch)。
+
+<!-- topic: window -->
+## 認識視窗
+- 左邊是膠卷和相簿，旁邊是接觸印樣，中間是大圖，右邊是檢閱器。
+- 檢閱器有顯影、色彩、局部、畫幅和資訊五個頁面。
+- 找不到功能時，打開[指令面板](app:command/palette)輸入名稱。忘了名稱，可以搜尋這本手冊。
+- 點選手冊中的藍色連結會顯示對應的指令或面板，不會改動照片。
+
+<!-- topic: undo -->
+## 如何復原
+- [還原](app:command/undo)一次退回一步，整卷操作也只算一步。
+- [還原](app:command/undo)和[重做](app:command/redo)會顯示操作名稱。在顯影頁的「歷史記錄」中，可以跳到最近 200 個步驟中的任一步。還原後再做新的調整，會取代後面的步驟。
+- [重設調整](app:command/reset)會清除這張照片的所有調整。負片會恢復橙色，再去一次色罩即可。
+- 滿意的照片可以[鎖定顯影](app:command/lock)，之後的調整和整卷操作都不會改動它。
+- 想試另一種效果，先[儲存顯影快照](app:command/saveSnapshot)，或[建立虛擬副本](app:command/virtualCopy)保留兩種效果。
+"""#)
+
+    package static let traditional: [Chapter] = [
+        traditional0,
+    ]
+
+    private static let japanese0 = Chapter(id: "00-start-here", text: #"""
+# 5分で最初のポジを作る
+JNL は、カメラで複写した写真やスキャンしたフィルムをポジに変換します。元のファイルは移動も変更もしません。現像の操作は取り消せます。
+
+1. ファイルメニューで[フィルムを読み込む](app:command/importPhotos)を選び、写真のフォルダを指定します。フォルダをウインドウにドロップしてもかまいません。1つのフォルダが1本のロールになります。
+2. 写真を1枚選び、[ネガ反転](app:command/convert)を選びます。オレンジ色が消えてポジになります。
+3. 写真が傾いていたりフィルムの縁が写っていたりするときは、[コマに合わせる](app:command/fitFrame)を選びます。
+4. 色味は[ホワイトバランス](app:panel/whiteBalance)の色温度と色かぶりで、明るさは[基本補正](app:panel/tone)の露出で調整します。
+5. 1枚だけ選択して[現在の写真を書き出す](app:command/exportSelection)を選ぶと、その写真だけが対象になります。最初のロールをまとめて書き出すには、写真の下で全コマの書き出しを選びます。残りのネガだけを現像し、スライドと現像済みの写真の調整はそのままにします。
+6. 写真の枚数、ファイル数、保存先を確認します。初期設定はフルサイズの JPEG、sRGB、画質 95% です。追加のプランを選ぶとファイル数が増えます。**書き出しキューに追加**を選ぶと書き込みが始まります。キャンセルして調整を続けることもできます。
+
+ヒントはいつでも閉じられます。後から書き出すにはロールのメニューで[ロールを書き出す](app:command/exportRoll)を選びます。未現像のネガがあれば**先にネガ反転**を選び、オフラインの原本は再リンクします。表示中のネガを現像するだけなら[すべてネガ反転](app:command/batch)を使います。
+
+<!-- topic: window -->
+## ウインドウの構成
+- 左から順にロールとアルバム、コンタクトシート、大きな写真、インスペクタが並びます。
+- インスペクタには現像、カラー、部分補正、画面枠、情報の5つのページがあります。
+- 機能が見つからないときは[コマンドパレット](app:command/palette)に名前を入力します。名前がわからない場合は、このガイドを検索してください。
+- ガイドの青いリンクは対応するコマンドやパネルを表示します。写真には変更を加えません。
+
+<!-- topic: undo -->
+## 操作をやり直す
+- [取り消す](app:command/undo)で1つ前の状態に戻ります。ロール全体の操作も1回で取り消せます。
+- [取り消す](app:command/undo)と[やり直す](app:command/redo)には対象の操作名が表示されます。現像の「ヒストリー」で直近の200ステップを移動できます。取り消した後に新しい調整を加えると、それより先の履歴は置き換わります。
+- [調整をリセット](app:command/reset)はその写真の調整をすべて消去します。ネガがオレンジ色に戻ったら、もう一度ネガ反転します。
+- 仕上がった写真は[現像をロック](app:command/lock)しておくと、ロール全体の調整からも保護できます。
+- 別の仕上がりを試すには、先に[現像スナップショットを保存](app:command/saveSnapshot)するか、[仮想コピーを作成](app:command/virtualCopy)して両方を残します。
+"""#)
+
+    package static let japanese: [Chapter] = [
+        japanese0,
     ]
 }

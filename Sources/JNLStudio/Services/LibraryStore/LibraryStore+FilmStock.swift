@@ -76,7 +76,7 @@ package extension LibraryStore {
             platform.defaults.set(filmKinds.mapValues(\.rawValue), forKey: Self.filmKindsDefaultsKey)
         }
         guard name != rolls[index].filmStock else { return true }
-        guard registerUndo(name.isEmpty ? "清除胶片型号" : "设置胶片型号") else { return false }
+        guard registerUndo(name.isEmpty ? "清除胶片型号" : .init(.filmStock)) else { return false }
         rolls[index].filmStock = name
         saveLibrary()
         statusNotice = name.isEmpty ? StudioMessage("studio.unspecified", "胶片型号已设为未指定")

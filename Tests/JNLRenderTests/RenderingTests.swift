@@ -544,4 +544,26 @@ extension RenderingTests {
         #expect(((neutral - skin) * (neutral - skin)).sum() < 1e-10)
         #expect(local.apply(skin, at: .init(repeating: 0.5), protection: 0).x > skin.x)
     }
+
+    @Test func tenBitAVIFStreamsSixteenBitSurface() throws {
+        let width = 16, height = 80
+        let source = try LinearImage(width: width, height: height, pixels: Array(repeating: SIMD4<Float>(0.5, 0.25, 0.75, 1), count: width * height))
+        let recipe = ExportRecipe(format: .avif, colorSpace: .displayP3, jpegQuality: 1, avifBitDepth: 10)
+        let request = RenderRequest(source: source, isConverted: false, target: .export(recipe))
+        var rows = 0
+        var totalBytes = 0
+        try Renderer.streamExport(request, tileRows: 64) { first, tile in
+            #expect(first == rows)
+            #expect(tile.bitDepth == .sixteen)
+            #expect(tile.data.count == width * tile.height * 8)
+            rows += tile.height
+            totalBytes += tile.data.count
+        }
+        #expect(rows == height)
+        #expect(totalBytes == width * height * 8)
+
+        let rendered = try Renderer.render(request)
+        #expect(rendered.image.bitDepth == .sixteen)
+        #expect(rendered.image.data.count == width * height * 8)
+    }
 }

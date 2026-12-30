@@ -56,9 +56,12 @@ export type Sheet =
   | 'filmStock'
   | 'rollHistory'
   | 'newPhotos'
+  | 'threeLight'
+  | 'exposureBracket'
   | 'yearbook'
   | 'web'
   | 'level'
+  | 'copyCheck'
   | 'lightCheck'
   | 'retakes'
   | 'fixedDust'
@@ -121,6 +124,7 @@ export interface UI {
     title: string
     card?: boolean
     duplicates?: boolean
+    candidates?: string[]
     confirmLabel?: string
     cancelLabel?: string
     message?: string
@@ -305,6 +309,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
     }
   }
   if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
+  // Studio keeps the draft open if the destination disappears before confirmation.
+  if (!state.exportDraftIDs && prev.state.exportDraftIDs && prev.sheet === 'export') patch.sheet = undefined
   if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'
   if (state.photoPrint && !prev.state.photoPrint) patch.sheet = 'photoPrint'
   // Pages that reached the printer close their panel.
@@ -315,6 +321,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.webAlbum && !prev.state.webAlbum) patch.sheet = 'web'
   if (state.autoLevel && !prev.state.autoLevel) patch.sheet = 'level'
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
+  if (state.copyCheck && !prev.state.copyCheck) patch.sheet = 'copyCheck'
+  if (!state.copyCheck && prev.state.copyCheck && prev.sheet === 'copyCheck') patch.sheet = undefined
   if (state.lightCheck && !prev.state.lightCheck) patch.sheet = 'lightCheck'
   if (!state.lightCheck && prev.state.lightCheck && prev.sheet === 'lightCheck') patch.sheet = undefined
   if (state.whiteSource && !prev.state.whiteSource) patch.sheet = 'whiteSource'
@@ -343,6 +351,10 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.stockDraft && prev.state.stockDraft && prev.sheet === 'filmStock') patch.sheet = undefined
   if (state.rollHistory && !prev.state.rollHistory) patch.sheet = 'rollHistory'
   if (!state.rollHistory && prev.state.rollHistory && prev.sheet === 'rollHistory') patch.sheet = undefined
+  if (state.threeLightDraft && !prev.state.threeLightDraft) patch.sheet = 'threeLight'
+  if (!state.threeLightDraft && prev.state.threeLightDraft && prev.sheet === 'threeLight') patch.sheet = undefined
+  if (state.exposureBracketDraft && !prev.state.exposureBracketDraft) patch.sheet = 'exposureBracket'
+  if (!state.exposureBracketDraft && prev.state.exposureBracketDraft && prev.sheet === 'exposureBracket') patch.sheet = undefined
   if (state.newPhotosDraft && !prev.state.newPhotosDraft) patch.sheet = 'newPhotos'
   if (!state.newPhotosDraft && prev.state.newPhotosDraft && prev.sheet === 'newPhotos') patch.sheet = undefined
   if (state.moveDraft && !prev.state.moveDraft) patch.sheet = 'movePhotos'
@@ -401,6 +413,7 @@ export function connect(c: Client) {
       prompt: {
         card: p.title[0]?.key.startsWith('card.'),
         duplicates: p.title[0]?.key === 'studio.duplicates',
+        candidates: p.candidates,
         title: studioText(p.title),
         message: studioText(p.message),
         confirmLabel: studioText(p.accept),
@@ -426,6 +439,9 @@ function localizedMessage(message: string) {
   if (key === 'source.decode' && name && detail) return t(key, name, detail)
   if (key === 'source.tooLarge' && name) return t(key, name)
   switch (message) {
+    case 'sequence.large':
+    case 'sequence.changed':
+    case 'sequence.unavailable':
     case 'update.invalidManifest':
     case 'update.invalidSignature':
     case 'update.invalidArchive':
@@ -489,6 +505,10 @@ function flush() {
   cancelAnimationFrame(animation)
   void client.invoke('studio.command', params).catch(fail)
 }
+function sendDiscrete(params: StudioCommand) {
+  flush()
+  return client.invoke('studio.command', params)
+}
 export function command(params: StudioCommand) {
   if ((params.type === 'adjust' || params.type === 'speedEdit' || params.type === 'heal' || params.type === 'cropDrag') && params.group && get().state.enabledCommands) {
     const result = client.invoke('studio.command', params).catch(fail)
@@ -502,8 +522,20 @@ export function command(params: StudioCommand) {
     queued = params
     return Promise.resolve()
   }
-  flush()
-  return client.invoke('studio.command', params).catch(fail)
+  return sendDiscrete(params).catch(fail)
+}
+
+/** A command can be acknowledged before the next Studio snapshot. Balance
+ * the accepted press once, even when key-up came before either message. */
+export function pressLightboxCompare(viewID: string) {
+  const toggle = { type: 'lightbox', action: 'compare', id: viewID } as const
+  const accepted = sendDiscrete(toggle).then(() => true, (error) => {
+    fail(error)
+    return false
+  })
+  return async () => {
+    if (await accepted && get().state.lightbox?.viewID === viewID) await command(toggle)
+  }
 }
 export function sheet(sheet?: Sheet) {
   if (get().sheet === 'export' && !sheet) void command({ type: 'cancelExport' })

@@ -6,6 +6,7 @@ import SwiftUI
 struct ContactSheetView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(UpdateController.self) private var updater
+    @FocusState private var focusedPhoto: UUID?
     // jnl-feature: contact.size
     @AppStorage("JNLThumbnailSize") private var thumbnailSize: Double = 104
 
@@ -129,6 +130,7 @@ struct ContactSheetView: View {
             })
             .onChange(of: store.selectedAssetID) { _, id in
                 guard let id else { return }
+                if focusedPhoto != nil { focusedPhoto = id }
                 withAnimation(.snappy(duration: 0.2)) {
                     proxy.scrollTo(id)
                 }
@@ -166,9 +168,7 @@ struct ContactSheetView: View {
             guard currentSelectionMode() == .single else { return }
             store.perform(.lightbox)
         })
-        // Selection, not keyboard focus, is the meaningful state here; the
-        // arrow keys move the selection through the window key monitor.
-        .focusEffectDisabled()
+        .focused($focusedPhoto, equals: asset.id)
         .accessibilityLabel(store.assetDescription(asset, index: index))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu { contextMenu(for: asset) }
@@ -235,6 +235,7 @@ struct ContactSheetView: View {
             Divider()
             Menu(L10n.catalogueTitle("windows.menu.output", fallback: "修图与打印")) {
                 photoCommand(.externalEdit, asset)
+                photoCommand(.composeFrames, asset)
                 photoCommand(.printPhotos, asset)
             }
             if store.canPerform(.relinkPhoto, source: .photo(asset.id)) {
@@ -247,6 +248,8 @@ struct ContactSheetView: View {
                 if store.canPerform(.stitch, source: .photo(asset.id)) {
                     photoCommand(.stitch, asset)
                 }
+                photoCommand(.threeLight, asset)
+                    .help(store.threeLightRefusal?.text ?? store.title(for: .threeLight))
                 photoCommand(.virtualCopy, asset)
                 // jnl-feature: contact.reveal
                 photoCommand(.reveal, asset)

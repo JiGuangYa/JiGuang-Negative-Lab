@@ -1,10 +1,16 @@
 import Foundation
 import JNLCore
 
+extension ExportRecipe {
+    var renderBitDepth: ExportBitDepth {
+        resolvedAVIFBitDepth == 10 ? .sixteen : bitDepth
+    }
+}
+
 extension FrameArtwork {
     /// Part of the sheet, without the picture.
     func pixels(_ x: Int, _ y: Int, _ width: Int, _ height: Int, _ recipe: ExportRecipe) throws -> RenderedPixels {
-        try pixels(x, y, width, height, recipe.colorSpace, recipe.bitDepth)
+        try pixels(x, y, width, height, recipe.colorSpace, recipe.renderBitDepth)
     }
 
     func pixels(
@@ -81,5 +87,16 @@ public extension RenderedPixels {
     /// This picture on its gallery sheet.
     func framed(_ frame: ExportFrame, lines: [FrameCaptionLine], text: (any TextRasterizer)?) throws -> RenderedPixels {
         try FrameArtwork(picture: width, height, frame: frame, lines: lines, text: text).around(self)
+    }
+}
+
+public extension RenderedPixels {
+    /// A JPEG already developed and decoded with its embedded profile.
+    /// Only convert it to the bridge's display space; no render or resize.
+    init(exportProof tile: LinearImage) throws {
+        self = try Renderer.encode(tile.width, tile.height, .displayP3, .eight) { x, y in
+            let p = tile.pixels[y * tile.width + x]
+            return SIMD3(p.x, p.y, p.z)
+        }
     }
 }

@@ -71,7 +71,7 @@ package struct SpeedEditHold {
     package let control: SpeedEditControl
     package let key: String
     package let id = UUID()
-    let since = ContinuousClock.now
+    let since: ContinuousClock.Instant
     var hasMoved = false
 }
 
@@ -157,7 +157,7 @@ package extension LibraryStore {
         defer { activeDragID = nil }
         // A held key is one gesture even when a busy render takes longer than
         // the normal slider coalescing window.
-        guard registerUndo(spec.title, coalescing: "speedEdit:\(session.hold.uuidString)", changing: changes.map(\.id)) else { return }
+        guard registerUndo(spec.editAction, coalescing: "speedEdit:\(session.hold.uuidString)", changing: changes.map(\.id)) else { return }
         isShowingOriginal = false
         let adoptsLevels = session.control == .blacks || session.control == .whites
         for change in changes {
@@ -190,7 +190,7 @@ package extension LibraryStore {
             return held.key == key || speedEditControl(for: key) != nil
         }
         guard !repeating, canSpeedEdit, let control = speedEditControl(for: key) else { return false }
-        speedEditHold = SpeedEditHold(control: control, key: key)
+        speedEditHold = SpeedEditHold(control: control, key: key, since: inputTime())
         guard let id = speedEditHold?.id else { return false }
         // Held a little longer it shows where the value is.
         speedEditTask?.cancel()
@@ -229,7 +229,7 @@ package extension LibraryStore {
         // A key-up for another speed-edit letter belongs to the ignored
         // second key, not to this hold.
         guard hold.key == key else { return speedEditControl(for: key) != nil }
-        let now = ContinuousClock.now
+        let now = inputTime()
         let isTap = !hold.hasMoved && hold.since.duration(to: now) < Self.holdDuration
         if isTap {
             let last = speedEditTap

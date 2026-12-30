@@ -81,6 +81,7 @@ final class WindowsStudio {
             badge: { label in
                 window.submit { _ in _ = try hostCall("host.badge", ["count": Int(label ?? "") ?? 0]) }
             }, attention: { window.submit { _ in jnl_attention() } })
+            platform.videoEncoder = WindowsVideoEncoder()
             platform.memoryIsShort = { jnl_memory_is_short() != 0 }
             platform.isActive = { jnl_in_front() != 0 }
             platform.showNotice = { message in
@@ -154,13 +155,13 @@ final class WindowsStudio {
                     if let updateHost { updateHost.installOnQuit(controller) } else { controller.installReadyUpdateOnQuit() }
                 },
                 makeEngine: { PortableEngine(decoder: WindowsScanDecoder(), encoder: WindowsScanExporter(version: version),
-                                             text: WindowsTextRasterizer()) },
+                                              text: WindowsTextRasterizer(), softProofAdapter: LittleCMSSoftProofAdapter()) },
                 post: { data in
                     window.submit { _ in try check(jnl_post(String(decoding: data, as: UTF8.self).wide), "Studio message") }
                 }, pixels: { request, raster in
                     try window.onWindow { host in
                         let frame = try PixelFrame(data: raster.data, width: raster.width, height: raster.height,
-                            rowBytes: raster.rowBytes, format: "rgba8", colorSpace: "display-p3",
+                            rowBytes: raster.rowBytes, format: "rgba8", colorSpace: request.previewColorSpace,
                             purpose: request.purpose, revision: request.revision)
                         try host.send(frame)
                     }

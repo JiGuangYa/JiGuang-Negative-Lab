@@ -59,6 +59,8 @@ package struct LightboxMark: Codable, Equatable, Sendable {
 
 /// One photo at a time with everything else out of the way. Never saved.
 package struct LightboxSession: Equatable, Sendable {
+    /// A comparison key belongs to this view, even if the same photo is reopened.
+    package fileprivate(set) var viewID = UUID()
     /// The order is fixed when the lightbox opens: marking a photo must not
     /// move or hide the next one under a filter or a sort by rating.
     package fileprivate(set) var photos: [UUID]
@@ -293,8 +295,12 @@ package extension LibraryStore {
         return previewPage(for: asset)
     }
 
+    /// Navigation or choosing a side explicitly supersedes a pending keyboard comparison.
+    func renewLightboxView() { lightbox?.viewID = UUID() }
+
     internal func lightboxDidShowPhoto() {
         guard let session = lightbox else { return }
+        renewLightboxView()
         if session.showsOriginal { lightbox?.showsOriginal = false }
         if let id = selectedAssetID {
             if session.isSurvey && !session.photos.contains(id) {

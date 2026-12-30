@@ -35,12 +35,17 @@ package extension LibraryStore {
 
     // MARK: Editing
 
-    var canEditAlbums: Bool { !isLibraryWriteProtected && protectedSideFiles[storage.smartAlbums] == nil }
+    var albumEditRefusal: StudioMessage? {
+        if isLibraryWriteProtected { return libraryWriter.lockNotice ?? StudioMessage("studio.locked", "图库只读") }
+        return protectedSideFiles[storage.smartAlbums]
+    }
+
+    var canEditAlbums: Bool { albumEditRefusal == nil }
 
     /// The search and the filter in use are the best guess at what the album
     /// should hold.
     func newAlbum(rules given: [SmartAlbumRule] = []) {
-        guard canEditSideFile(.albums) else { return }
+        guard canEditSideFile(.albums), canEditAlbums else { return }
         guard smartAlbums.count < SmartAlbum.countLimit else {
             alert = StudioMessage("studio.albumLimit", "最多可以保存 %@ 个智能相簿。", SmartAlbum.countLimit)
             return
@@ -140,7 +145,7 @@ package extension LibraryStore {
     }
 
     func editAlbum(_ id: UUID) {
-        guard canEditSideFile(.albums), let album = smartAlbums.first(where: { $0.id == id }) else { return }
+        guard canEditSideFile(.albums), canEditAlbums, let album = smartAlbums.first(where: { $0.id == id }) else { return }
         albumDraft = SmartAlbumDraft(album: album, isNew: false)
     }
 
@@ -153,7 +158,7 @@ package extension LibraryStore {
         albumDraft = draft
     }
 
-    var canSaveAlbumDraft: Bool { albumDraft?.album.rules.contains(where: \.isComplete) == true }
+    var canSaveAlbumDraft: Bool { canEditAlbums && albumDraft?.album.rules.contains(where: \.isComplete) == true }
 
     /// Texts the library already knows, so that a film or lens is not
     /// misspelled into an empty album.
@@ -167,7 +172,7 @@ package extension LibraryStore {
         case .sleeve: rolls.map { $0.processing?.sleeve }
         case .developer: rolls.map { $0.processing?.developer }
         case .lab: rolls.map { $0.processing?.lab }
-        case .place: photos.map { $0.record?.place }
+        case .place: photos.map { $0.record?.place ?? $0.record?.trackPlace }
         default: []
         }
         return Set(found.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })
@@ -177,22 +182,35 @@ package extension LibraryStore {
     /// Opens the album, so that the result of the rules is on screen.
     @discardableResult
     func saveAlbumDraft(name suggested: String? = nil) async -> Bool {
-        guard let draft = albumDraft, canSaveAlbumDraft else { return false }
+        guard let draft = albumDraft, canSaveAlbumDraft, canEditSideFile(.albums) else { return false }
         var album = draft.album
         album.rules.removeAll { !$0.isComplete }
         album.name = album.name.trimmingCharacters(in: .whitespacesAndNewlines)
         if album.name.isEmpty { album.name = String((suggested ?? album.suggestedName).prefix(SmartAlbum.nameLimit)) }
-        var staged = smartAlbums
-        if let index = staged.firstIndex(where: { $0.id == album.id }) { staged[index] = album } else { staged.append(album) }
-        guard saveAlbums(staged) else { return false }
+        let previous = smartAlbums.first { $0.id == album.id }
+        guard draft.isNew == (previous == nil) else { return false }
+        if previous != album {
+            let action: EditAction
+            if let previous {
+                action = previous.rules == album.rules && previous.matchesAll == album.matchesAll
+                    ? .init("history.renameSmartAlbum", fallback: "重命名智能相簿", subject: album.name)
+                    : .init("history.editSmartAlbum", fallback: "编辑智能相簿", subject: album.name)
+            } else {
+                guard smartAlbums.count < SmartAlbum.countLimit else { return false }
+                action = .init("history.newSmartAlbum", fallback: "新建智能相簿", subject: album.name)
+            }
+            guard changeAlbum(album.id, to: album, action: action) else { return false }
+        }
         albumDraft = nil
+        let message = StudioMessage("studio.albumSaved", "已保存智能相簿“%@”", album.name)
+        statusNotice = message
         await selectAlbum(album.id)
-        statusNotice = StudioMessage("studio.albumSaved", "已保存智能相簿“%@”", album.name)
+        repeatAnswer(message)
         return true
     }
 
     func deleteAlbumWithConfirmation(_ id: UUID) {
-        guard canEditSideFile(.albums), let album = smartAlbums.first(where: { $0.id == id }) else { return }
+        guard canEditSideFile(.albums), canEditAlbums, let album = smartAlbums.first(where: { $0.id == id }) else { return }
         platform.prompt(.init(
             kind: .deleteAlbum,
             title: StudioMessage("studio.removeAlbum", "删除智能相簿“%@”？", album.name),
@@ -200,26 +218,88 @@ package extension LibraryStore {
             accept: StudioMessage("studio.deleteAlbum", "删除相簿"),
             warning: true
         )) { [weak self] input in
-            guard let self, input != nil else { return }
-            Task { await self.deleteAlbum(id) }
+            guard let self, input != nil, smartAlbums.first(where: { $0.id == id }) == album else { return }
+            removeAlbum(album)
         }
     }
 
     func deleteAlbum(_ id: UUID) async {
         guard let album = smartAlbums.first(where: { $0.id == id }) else { return }
-        let isOpen = selectedAlbum?.id == id
-        guard saveAlbums(smartAlbums.filter { $0.id != id }) else { return }
-        if isOpen { await selectSection(.allPhotos) }
-        statusNotice = StudioMessage("studio.albumDeleted", "已删除智能相簿“%@”", album.name)
+        removeAlbum(album)
+    }
+
+    private func removeAlbum(_ album: SmartAlbum) {
+        let id = album.id, open = selectedAlbum?.id == album.id
+        let action = EditAction("history.deleteSmartAlbum", fallback: "删除智能相簿", subject: album.name)
+        guard changeAlbum(id, to: nil, action: action) else { return }
+        if albumDraft?.album.id == id { albumDraft = nil }
+        let message = StudioMessage("studio.albumDeleted", "已删除智能相簿“%@”", album.name)
+        if open {
+            // Keep the current filter and selection when the collection goes away.
+            restoreSelection(undoSelection)
+            answer(message)
+        } else {
+            if selectedAlbumID == id { selectedAlbumID = nil }
+            statusNotice = message
+        }
     }
 
     // MARK: Storage
 
-    private func saveAlbums(_ staged: [SmartAlbum]) -> Bool {
-        let sorted = staged.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        guard saveSideFile(SmartAlbumDocument(albums: sorted), as: .albums) else { return false }
-        smartAlbums = sorted
+    private func replacingAlbum(_ id: UUID, with album: SmartAlbum?) -> [SmartAlbum] {
+        var staged = smartAlbums
+        if let index = staged.firstIndex(where: { $0.id == id }) {
+            if let album { staged[index] = album }
+            else { staged.remove(at: index) }
+        } else if let album { staged.append(album) }
+        return staged.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// The initial write is transactional. Failure leaves the draft, history
+    /// (including redo), selection and the last committed catalog untouched.
+    private func changeAlbum(_ id: UUID, to album: SmartAlbum?, action: EditAction) -> Bool {
+        let staged = replacingAlbum(id, with: album)
+        guard canEditAlbums, saveSideFile(SmartAlbumDocument(albums: staged), as: .albums) else { return false }
+        recordAlbumChange(id, action: action, deleting: album == nil)
+        smartAlbums = staged
         return true
+    }
+
+    /// Only this album and the selection belong to the step. In particular a
+    /// batch can finish, photos can arrive and the export queue can advance.
+    private func recordAlbumChange(_ id: UUID, action: EditAction, deleting: Bool, step: Int? = nil) {
+        lastUndoCoalescingKey = nil
+        guard let undoManager else { return }
+        let before = smartAlbums.first { $0.id == id }
+        var selection = undoSelection
+        // Undo of removal keeps browsing All Photos, as before. The same
+        // photos remain selected and the restored album is in the sidebar.
+        if deleting && selection.selectedAlbumID == id {
+            selection.selectedAlbumID = nil
+            if selection.selectedSection == .smartAlbum { selection.selectedSection = .allPhotos }
+        }
+        if !deleting && undoManager.isUndoing {
+            // Redo of a save opens the album again, even if a later removal
+            // left the user browsing All Photos.
+            selection.selectedSection = .smartAlbum
+            selection.selectedAlbumID = id
+        }
+        let position = step ?? recordStep(action)
+        undoManager.record(self, named: action) { store in
+            let undoing = store.undoManager?.isUndoing == true
+            store.recordAlbumChange(id, action: action, deleting: deleting, step: position)
+            store.editPosition = undoing ? position - 1 : position
+            if store.albumDraft?.album.id == id { store.albumDraft = nil }
+            store.smartAlbums = store.replacingAlbum(id, with: before)
+            store.restoreSelection(selection)
+            // An inverse already belongs to the other stack. As for hand-
+            // filled albums, a failed write stays dirty until the next flush.
+            store.unwrittenSideFiles.insert(.albums)
+            let saved = store.saveSideFile(SmartAlbumDocument(albums: store.smartAlbums), as: .albums)
+            let message = saved ? StudioMessage.history(undoing, action) : store.statusNotice
+            if store.isJumpingHistory { store.statusNotice = message }
+            else { store.answer(message) }
+        }
     }
 
     func loadSmartAlbums() {

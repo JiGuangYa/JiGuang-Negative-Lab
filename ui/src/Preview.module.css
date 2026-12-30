@@ -103,6 +103,30 @@
   touch-action: none;
   color: white;
 }
+.overlay [role='slider']:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+  filter: drop-shadow(0 0 2px black);
+}
+/* The crop uses a 1 × 1 SVG viewBox. A CSS outline in that coordinate
+   space can land entirely outside the preview. Paint in screen pixels. */
+.overlay [data-feature='canvas.crop'] rect:focus-visible {
+  stroke: var(--accent);
+  vector-effect: non-scaling-stroke;
+  filter: none;
+}
+/* Keep the frame's own stroke width when changing input devices. */
+.overlay [data-feature='canvas.crop'] [data-edge]:focus-visible {
+  stroke-width: 3px;
+}
+@media (forced-colors: active) {
+  .overlay [role='slider']:focus-visible {
+    outline-color: Highlight;
+  }
+  .overlay [data-feature='canvas.crop'] rect:focus-visible {
+    stroke: Highlight;
+  }
+}
 .empty {
   position: absolute;
   left: 50%;
@@ -155,6 +179,11 @@
   pointer-events: auto;
   padding: 4px 8px;
   gap: 6px;
+}
+.finish {
+  display: flex;
+  flex: none;
+  gap: inherit;
 }
 .hud {
   bottom: 16px;
@@ -367,6 +396,20 @@
 }
 .hint svg {
   flex: none;
+}
+.firstRoll {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 12px 8px;
+  animation: smoke var(--normal) backwards;
+}
+.firstRoll button {
+  max-width: 100%;
+  white-space: normal;
+  text-wrap: balance;
 }
 .stage .decoding {
   top: 50%;

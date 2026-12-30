@@ -51,6 +51,8 @@ package final class LibraryWriter: @unchecked Sendable {
         let rolls: [FilmRoll]
         let allowsBackup: Bool
         var lookNames: [String: String] = [:]
+        /// Only the atomic import snapshot depends on this exact request.
+        var importRevision: SourceFileRevision?
     }
 
     private let queue = DispatchQueue(label: "com.jiguang.negative-lab.library-writer", qos: .utility)
@@ -70,6 +72,7 @@ package final class LibraryWriter: @unchecked Sendable {
 
     @MainActor private var installing = false
     func holdsLock() -> Bool { lock.isValid() }
+    func ownsImports() -> Bool { lock.hasExclusiveAccess }
 
     /// No side file can be used or written during a partial restore.
     @MainActor func installPending(_ storage: LibraryStorageLocations) async -> Bool {
@@ -89,8 +92,8 @@ package final class LibraryWriter: @unchecked Sendable {
 
     @MainActor
     package func writeSideFile(_ data: Data, to url: URL) throws {
-        guard canWrite() else { throw CocoaError(.fileWriteNoPermission) }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // The lock created the library folder. A separate queue or catalogue
+        // may live on a drive that has disappeared since the last save.
         guard canWrite() else { throw CocoaError(.fileWriteNoPermission) }
         try VerifiedStorage.write(data, to: url, allowed: lock.isValid)
     }
@@ -140,6 +143,25 @@ package final class LibraryWriter: @unchecked Sendable {
         return queue.sync { lastResult }
     }
 
+    /// Staging, streaming and verification ran off the main actor. Serialize
+    /// the last checks and same-directory publication with ordinary saves.
+    @MainActor
+    func publishCheck(_ prepared: LibraryCheckPlan.Prepared, generation: UInt64) throws {
+        guard canWrite() else { throw LibraryCheckPlan.Failure.stale }
+        try queue.sync { [self] in
+            guard generation > writtenGeneration, journal.count == 0, lock.hasExclusiveAccess else {
+                throw LibraryCheckPlan.Failure.stale
+            }
+            try prepared.revalidate()
+            guard lock.hasExclusiveAccess else { throw LibraryCheckPlan.Failure.stale }
+            try VerifiedStorage.publish(prepared.stage, to: url, replace: true)
+            journal.stop()
+            saved = nil
+            writtenGeneration = generation
+            lastResult = .success(())
+        }
+    }
+
     /// Finish what is under way and fold the journal into the library.
     @MainActor
     package func settle() -> Result<Void, Error> {
@@ -179,13 +201,9 @@ package final class LibraryWriter: @unchecked Sendable {
     }
 
     private func write(_ snapshot: Snapshot) throws {
-        // Continue nothing until this library is safely in place.
-        journal.stop()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(snapshot.rolls)
-        guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
         let hasJournal = (try? FileManager.default.attributesOfItem(atPath: journal.url.path)[.type] as? FileAttributeType) == .typeRegular
         // Undo can return to the exact base. In that case the base is
@@ -194,11 +212,19 @@ package final class LibraryWriter: @unchecked Sendable {
             guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
             try FileManager.default.removeItem(at: journal.url)
         } else {
-            try VerifiedStorage.write(data, to: url, allowed: lock.isValid)
+            try VerifiedStorage.write(data, to: url, allowed: {
+                guard lock.isValid() else { return false }
+                guard let expected = snapshot.importRevision else { return true }
+                return lock.hasExclusiveAccess && SourceFileRevision(url.appendingPathExtension("import")) == expected
+            })
             if hasJournal, lock.isValid() { try? FileManager.default.removeItem(at: journal.url) }
         }
+        // A failed fold must still be pending on the next settle, even if
+        // the user did not make another edit before quitting.
+        journal.stop()
         writtenGeneration = snapshot.generation
         saved = snapshot
+        saved?.importRevision = nil
         if data.count >= journalThreshold { journal.start(after: data, rolls: snapshot.rolls) }
         // After a load failure the backup may be the only good copy left.
         if snapshot.allowsBackup { backUpIfNeeded(data, rolls: snapshot.rolls, looks: snapshot.lookNames) }

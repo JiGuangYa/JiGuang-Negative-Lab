@@ -96,7 +96,15 @@ package struct PreviewRenderGeometry: Equatable {
 @Observable
 package final class LibraryStore {
     package var rolls: [FilmRoll] = [] {
-        didSet { libraryContentDidChange() }
+        didSet {
+            checkGeneration &+= 1
+            if libraryCheckPlan != nil {
+                libraryCheckPlan = nil
+                libraryCheck?.phase = .stale
+                libraryCheck?.items = []
+            }
+            libraryContentDidChange()
+        }
     }
     package var selectedRollID: UUID? {
         didSet {
@@ -110,6 +118,9 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            if exportProof != nil { cancelExportProof() }
+            cachedSelection = nil
+            originalHold = nil
             speedEditSession = nil
             presetBlend = nil
             if printer?.changed != nil { printer = PrinterKeys() }
@@ -149,7 +160,12 @@ package final class LibraryStore {
         }
     }
     package var selectedAssetIDs: Set<UUID> = [] {
-        didSet { if oldValue != selectedAssetIDs { presetBlend = nil } }
+        didSet {
+            guard oldValue != selectedAssetIDs else { return }
+            if exportProof != nil { cancelExportProof() }
+            cachedSelection = nil
+            presetBlend = nil
+        }
     }
     package var selectedSection: LibrarySection = .roll {
         didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
@@ -179,11 +195,18 @@ package final class LibraryStore {
     @ObservationIgnored var placeTask: Task<Void, Never>?
     package var moveDraft: MoveDraft?
     package var newPhotosDraft: NewPhotosDraft?
+    var threeLightReview: ThreeLightReview?
+    var exposureBracketReview: ExposureBracketReview?
     package var archive = ArchiveStatus() { didSet { if archive.busy != oldValue.busy { updateActivity() } } }
     @ObservationIgnored var archiveTask: Task<Void, Never>?
     @ObservationIgnored var archiveTimer: Task<Void, Never>?
     @ObservationIgnored var archiveRetry: Date?
     @ObservationIgnored var archiveLocation: ArchiveLocation?
+    package internal(set) var libraryCheck: LibraryCheckReport?
+    @ObservationIgnored var checkGeneration: UInt64 = 0
+    @ObservationIgnored var libraryCheckTask: Task<Void, Never>?
+    @ObservationIgnored var libraryCheckPlan: LibraryCheckPlan?
+    @ObservationIgnored var afterCheckBackup: (@Sendable (URL) throws -> Void)?
     package var rollHistory: RollHistory?
     @ObservationIgnored var historyTask: Task<Void, Never>?
     @ObservationIgnored var historyPreview: RollHistoryPreview?
@@ -259,6 +282,8 @@ package final class LibraryStore {
     @ObservationIgnored var testStripPage = TestStripPage.color
     @ObservationIgnored var testStripStep = TestStripStep.medium
     @ObservationIgnored var testStripImages: [(key: ThumbnailRenderFingerprint, image: StudioImage)] = []
+    /// One monotonic time source for key presses, repeats and releases.
+    @ObservationIgnored var inputTime: () -> ContinuousClock.Instant = { .now }
     /// The key held down to change a value, see SpeedEdit.
     package internal(set) var speedEditHold: SpeedEditHold?
     /// The value that stands next to the picture for a moment.
@@ -349,6 +374,7 @@ package final class LibraryStore {
     package private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
     package var spatialEditingMode: SpatialEditingMode = .none {
         didSet {
+            if oldValue != spatialEditingMode { focusedCanvasHandle = nil }
             switch spatialEditingMode {
             case .radialMask, .neutralWhiteBalance: foldedSections.remove(.local)
             case .healSpots: foldedSections.remove(.dust)
@@ -378,6 +404,7 @@ package final class LibraryStore {
         }
     }
     package var perspectiveCorners: [NormalizedPoint]?
+    @ObservationIgnored package var focusedCanvasHandle: CanvasHandle?
     package var cropBaseline: CropBaseline?
     /// Photos per row of the contact sheet on screen, for the up and down keys.
     package var contactColumns = 1
@@ -390,7 +417,7 @@ package final class LibraryStore {
     package var searchRequest = 0
     /// Space is down: a drag moves the photo, whatever tool is open.
     package var isHandHeld = false
-    @ObservationIgnored var originalHeldSince: ContinuousClock.Instant?
+    @ObservationIgnored var originalHold: OriginalHold?
     package var selectedLocalAdjustmentID: UUID? {
         didSet { if oldValue != selectedLocalAdjustmentID { maskPartIndex = 0 } }
     }
@@ -420,6 +447,7 @@ package final class LibraryStore {
     /// Reading the film edge of a frame for its roll.
     package internal(set) var filmEdgeMeasurement = FilmEdgeMeasurementStatus()
     @ObservationIgnored package var filmEdgeMeasurementTask: Task<Void, Never>?
+    @ObservationIgnored var filmEdgeMeasurementID: UUID?
     package var statusNotice = StudioMessage("studio.ready", "准备就绪") {
         didSet {
             noticeTime = .now
@@ -478,12 +506,27 @@ package final class LibraryStore {
     }
     /// Red and blue warnings over the parts of the preview at white or black.
     package var showsClippingOverlay = false
+    /// Opt-in printer/paper proof for the visible preview only. This is a
+    /// user preference and never enters a photo, recipe or export request.
+    package var softProofSettings: SoftProofSettings {
+        didSet {
+            guard softProofSettings != oldValue else { return }
+            if let data = try? JSONEncoder().encode(softProofSettings) {
+                platform.defaults.set(data, forKey: Self.softProofDefaultsKey)
+            }
+            softProofError = nil
+            if selectedAsset != nil { Task { await renderSelectedPreview() } }
+        }
+    }
+    package var softProofError: SoftProofError?
     /// See `LibraryStore+CastView.swift`. Never saved.
     package var showsCastView = false
     @ObservationIgnored var castHold: CastHold?
     /// The lines over the crop.
     package internal(set) var cropGuide = CropGuide.thirds
-    package var isShowingOriginal = false
+    package var isShowingOriginal = false {
+        didSet { if oldValue != isShowingOriginal { originalHold = nil } }
+    }
     /// See `LibraryStore+Densitometer.swift`. Never saved.
     package var showsDensitometer = false
     package var densitometer = DensitometerSession()
@@ -494,9 +537,14 @@ package final class LibraryStore {
     @ObservationIgnored var densitometerScanTask: Task<Void, Never>?
     /// See `LibraryStore+Comparison.swift`. Never saved.
     package var comparison: PreviewComparison? {
-        didSet { if (oldValue == nil) != (comparison == nil) { renderPagesAhead() } }
+        didSet {
+            // Closing and reopening the same pair must not revive a held key.
+            if oldValue != comparison { originalHold = nil }
+            if (oldValue == nil) != (comparison == nil) { renderPagesAhead() }
+        }
     }
     package var activeColorGradeRange: TonalRange = .midtones
+    @ObservationIgnored package var focusedColorWheel: TonalRange?
     package var batchState = BatchOperationState.idle
     /// The rolls whose colours the running batch settles at its end.
     @ObservationIgnored var batchRolls = Set<UUID>()
@@ -507,10 +555,18 @@ package final class LibraryStore {
         didSet { updateDockBadge() }
     }
     var exportPause: ExportPause?
+    /// A live queue remembers the folders it reserved, even when a mount
+    /// point is replaced with an ordinary local folder at the same path.
+    @ObservationIgnored var exportDirectories: [UUID: ExportDirectory] = [:]
+    @ObservationIgnored var previousExportDestination: ExportDestination?
+    @ObservationIgnored var checkedExportDestination: ExportDestination?
+    @ObservationIgnored var exportSettingsDestination: ExportDestination?
+    @ObservationIgnored var isProposedExportFolder = false
     var previousExport: PreviousExport?
     package var exportSetupReason: StudioMessage?
     var quickExportSkipped = 0
     var pendingMasterSkips = 0
+    var pendingDNGSkips = false
     /// Seconds that do not count while the computer sleeps. Tests set the clock.
     @ObservationIgnored var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     package var isExportQueuePausedForSave = false
@@ -518,6 +574,7 @@ package final class LibraryStore {
         didSet {
             // Settings › 导出 edits must survive a quit without exporting.
             guard oldValue != exportRecipe, !isLoadingExportQueue else { return }
+            if exportProofRecipe != nil, exportProofRecipe != exportRecipe.normalized { cancelExportProof() }
             guard canWriteExportQueue else { return }
             hasUnwrittenExportChanges = true
             exportRecipeSaveTask?.cancel()
@@ -538,6 +595,10 @@ package final class LibraryStore {
         }
     }
     package var exportDestinationFolder: URL? {
+        get { exportDestination?.folder }
+        set { exportDestination = newValue.map(ExportDestination.requested) }
+    }
+    var exportDestination: ExportDestination? {
         didSet {
             tetherDestinationChanged()
             // QA/diagnostic overrides must never leak into saved preferences.
@@ -545,7 +606,9 @@ package final class LibraryStore {
             platform.defaults.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
         }
     }
-    package var isShowingExportSetup = false
+    package var isShowingExportSetup = false {
+        didSet { if !isShowingExportSetup { cancelExportProof() } }
+    }
     package var isShowingExportQueue = false
     /// See `LibraryStore+ContactSheet.swift`.
     package internal(set) var contactSheet: ContactSheetSession?
@@ -561,13 +624,16 @@ package final class LibraryStore {
     @ObservationIgnored var contactSheetTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+Printing.swift`.
     package internal(set) var photoPrint: PhotoPrintSession?
+    @ObservationIgnored var sequencePictures: [UUID: PrintRaster] = [:]
+    let sequencePreviewLane = ExportProofLane()
+    package internal(set) var sequenceExportProgress: Double?
     package var photoPrintSettings: PhotoPrintSettings {
         didSet {
             guard oldValue != photoPrintSettings else { return }
             platform.defaults.set(try? JSONEncoder().encode(photoPrintSettings), forKey: Self.photoPrintDefaultsKey)
         }
     }
-    @ObservationIgnored var photoPrintPicture: (id: UUID, edge: Int, raster: PrintRaster)?
+    @ObservationIgnored var photoPrintPicture: (id: UUID, film: String?, edge: Int, raster: PrintRaster)?
     @ObservationIgnored var photoPrintTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+PrintMap.swift`.
     package internal(set) var printMap: PrintMapSession?
@@ -616,6 +682,8 @@ package final class LibraryStore {
     @ObservationIgnored var surveyedRetakes: RetakeSession?
     @ObservationIgnored var retakeTask: Task<Void, Never>?
     @ObservationIgnored var retakeSources = [UUID: URL]()
+    package var copyCheck: CopyCheck?
+    @ObservationIgnored var copyCheckTask: Task<Void, Never>?
     package var lightCheck: LightCheck?
     @ObservationIgnored var lightProfile: FlatFieldProfile?
     @ObservationIgnored var lightTask: Task<Void, Never>?
@@ -646,10 +714,14 @@ package final class LibraryStore {
     @ObservationIgnored var recipePicture: ContactPicture?
     @ObservationIgnored var recipeTask: Task<Void, Never>?
     /// See `LibraryStore+Lightbox.swift`.
-    package internal(set) var lightbox: LightboxSession?
+    package internal(set) var lightbox: LightboxSession? {
+        didSet { if oldValue?.showsOriginal != lightbox?.showsOriginal { originalHold = nil } }
+    }
     package var lightboxSettings: LightboxSettings {
         didSet { lightboxSettingsDidChange(from: oldValue) }
     }
+    /// A video export is transient and is never written into the library.
+    package internal(set) var videoExport: SlideshowVideoState?
     /// See `LibraryStore+SecondDisplay.swift`.
     package internal(set) var displays: [ConnectedDisplay] = []
     package internal(set) var secondDisplay: SecondDisplaySession?
@@ -672,12 +744,18 @@ package final class LibraryStore {
     /// is rendered.
     var isRunningThroughPhotos = false
     @ObservationIgnored var slideshowTask: Task<Void, Never>?
+    @ObservationIgnored var videoExportTask: Task<Void, Never>? { didSet { updateActivity() } }
+    /// Identifies the export that owns visible video state. A cancelled encoder
+    /// may unwind after a replacement has started.
+    @ObservationIgnored var videoExportToken: UUID?
     /// See `LibraryStore+Consistency.swift`.
     package internal(set) var showsConsistency = false
     /// Its other view, frames in similar light.
     var sortsByLight = false
     /// See `LibraryStore+FrameLog.swift`.
     package internal(set) var frameLog: FrameLogSession?
+    @ObservationIgnored var frameImport: FrameImport?
+    @ObservationIgnored package var frameImportTask: Task<Void, Never>?
     package internal(set) var consistency: ConsistencySession?
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
@@ -758,7 +836,17 @@ package final class LibraryStore {
     @ObservationIgnored private var pendingThumbnailID: UUID?
     @ObservationIgnored var batchTask: Task<Void, Never>? { didSet { updateActivity() } }
     @ObservationIgnored var exportQueueTask: Task<Void, Never>? { didSet { updateActivity() } }
-    package var exportDraftAssets: [FilmAsset] = []
+    package var exportDraftAssets: [FilmAsset] = [] {
+        didSet { if exportProof != nil { cancelExportProof() } }
+    }
+    package internal(set) var exportProof: ExportProofState?
+    package internal(set) var exportProofImage: StudioImage?
+    var exportProjection: ExportProjection?
+    var exportProofRecipe: ExportRecipe?
+    @ObservationIgnored var exportProofSample: ExportProofSample?
+    @ObservationIgnored var exportProofTask: Task<Void, Never>?
+    @ObservationIgnored var proofDelay = Duration.milliseconds(240)
+    let proofLane = ExportProofLane()
     /// What was asked for as well but cannot be exported yet.
     package var exportDraftSkipped = ExportSkipped()
     /// See `LibraryStore+SameName.swift`.
@@ -796,7 +884,7 @@ package final class LibraryStore {
     @ObservationIgnored var selectionAnchorID: UUID?
     @ObservationIgnored private var previewGeneration = 0
     /// Bumped whenever a roll or album is opened; see `showOpenedCollection`.
-    @ObservationIgnored private var collectionNavigation = 0
+    @ObservationIgnored var collectionNavigation = 0
     @ObservationIgnored private var whiteBalanceSampleGeneration = 0
     @ObservationIgnored private var densityReferenceSampleGeneration = 0
     private var isDensityReferencePreviewReady = false
@@ -868,6 +956,9 @@ package final class LibraryStore {
     /// the cached value is returned.
     @ObservationIgnored private var cachedVisibleAssets: [FilmAsset]?
     @ObservationIgnored private var cachedCounts: LibraryCounts?
+    /// Commands repeatedly ask about the same selection. Keep only the current
+    /// result, materializing photos in grid order when a caller needs them.
+    @ObservationIgnored private var cachedSelection: (ids: Set<UUID>, assets: [FilmAsset]?)?
     private var visibleAssetsRevision = 0
     /// `fileExists` is a syscall that can stall on sleeping or disconnected
     /// volumes; views ask for it per cell, so answers are kept. They are
@@ -904,7 +995,7 @@ package final class LibraryStore {
     package var editHistory: [EditStep] = []
     package var editPosition = 0
     /// The step that removed a roll last, for the button in its notice.
-    var removalStep: Int?
+    var removalStep: UUID?
     @ObservationIgnored var isJumpingHistory = false
     @ObservationIgnored var isApplyingUndoSnapshot = false
     /// Set when loading turned an upside-down flat-field map upright, so the
@@ -924,6 +1015,7 @@ package final class LibraryStore {
     package static let exportFolderDefaultsKey = "JNLExportFolder"
     package static let pasteGroupsDefaultsKey = "JNLPasteGroups"
     package static let cropGuideDefaultsKey = "JNLCropGuide"
+    package static let softProofDefaultsKey = "JNLSoftProofSettings"
 
     @ObservationIgnored package var onStartupProgress: ((StartupProgress) -> Void)?
 
@@ -942,12 +1034,21 @@ package final class LibraryStore {
     @ObservationIgnored package var importDelay: Duration = .milliseconds(400)
     /// Changes with every file, and is not observed for that reason.
     @ObservationIgnored var importState: ImportProgress?
+    package internal(set) var interruptedImport: InterruptedImport?
+    @ObservationIgnored var activeImportFile: ImportFile?
+    @ObservationIgnored var keepImportRequest = false
+    @ObservationIgnored var suspendImport = false
+    @ObservationIgnored var offeredImportRevision: SourceFileRevision?
+    @ObservationIgnored var stopImportAt: ((ImportCheckpoint) -> Bool)?
     @ObservationIgnored var importID: UUID?
     @ObservationIgnored var importTask: Task<Void, Never>?
     @ObservationIgnored var importPump: Task<Void, Never>?
     /// What the last import added, for the button in its notice.
     var importedPhotos: [UUID] = []
     var importedOneRoll = false
+    /// Only a fresh import into an empty window can offer the next step.
+    /// Closing the hint or the window forgets it without changing preferences.
+    var firstRollID: UUID?
     @ObservationIgnored package private(set) var startup: Task<Void, Never>?
     // Virtualized clients request just their visible cells. Prefetching the
     // first 36 full scans would delay opening a roll on a cold decoder.
@@ -972,6 +1073,7 @@ package final class LibraryStore {
         exportPipeline = makeEngine()
         detailPipeline = makeEngine()
         storage = platform.storage
+        let defaults = platform.defaults
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
@@ -987,8 +1089,13 @@ package final class LibraryStore {
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         secondDisplaySettings = Self.storedSecondDisplaySettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
+        if let data = defaults.data(forKey: Self.softProofDefaultsKey),
+           let saved = try? JSONDecoder().decode(SoftProofSettings.self, from: data) {
+            softProofSettings = saved
+        } else {
+            softProofSettings = SoftProofSettings()
+        }
         libraryWriter = LibraryWriter(url: storage.library)
-        let defaults = platform.defaults
         filmKinds = Self.filmKinds(in: defaults)
         places = Self.storedPlaces(defaults)
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
@@ -1008,22 +1115,29 @@ package final class LibraryStore {
         }
         if storage.exportDestination == nil,
            let path = defaults.string(forKey: Self.exportFolderDefaultsKey) {
-            exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
+            // Do not wake a disconnected disk at startup. Bind its identity
+            // on the first use of the remembered location.
+            exportDestination = ExportDestination(folder: URL(fileURLWithPath: path, isDirectory: true))
         }
         restoreShortcuts()
         recordEvent(.started, detail: ProcessInfo.processInfo.operatingSystemVersionString)
         libraryWriter.observeLockLoss { [weak self] in
             self?.exportQueueTask?.cancel()
+            self?.interruptExportProof(.locked)
             self?.updateDockBadge()
         }
         displays = platform.displays
         platform.observeDisplays { [weak self] in self?.displaysDidChange() }
         platform.observeSourceChanges { [weak self] in
             self?.checkSources()
+            self?.verifyExportProofSource()
             self?.backupIfDue()
             Task { [weak self] in await self?.refreshRetouched() }
         }
-        platform.observeMemoryPressure { [weak self] in self?.dropPages() }
+        platform.observeMemoryPressure { [weak self] in
+            self?.dropPages()
+            self?.interruptExportProof(.busy)
+        }
         startup = Task { [weak self] in await self?.bootstrap() }
     }
 
@@ -1054,9 +1168,18 @@ package final class LibraryStore {
     package var selectedAssets: [FilmAsset] {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return [] }
-        let visible = filteredAssets.filter { ids.contains($0.id) }
-        if visible.count == ids.count { return visible }
-        return allAssets.filter { ids.contains($0.id) }
+        if let assets = cachedSelection?.assets { return assets }
+        let visible = filteredAssets
+        let assets: [FilmAsset]
+        if visible.count == ids.count, visible.allSatisfy({ ids.contains($0.id) }) {
+            // Select All shares the grid's storage, even in a very large library.
+            assets = visible
+        } else {
+            let shown = visible.filter { ids.contains($0.id) }
+            assets = shown.count == ids.count ? shown : rolls.flatMap { $0.assets.filter { ids.contains($0.id) } }
+        }
+        cachedSelection?.assets = assets
+        return assets
     }
 
     package var selectedAssetCount: Int { selectedAssets.count }
@@ -1160,9 +1283,9 @@ package final class LibraryStore {
 
     @ObservationIgnored private var keepingAwake = false
 
-    private func updateActivity() {
+    func updateActivity() {
         renderPagesAhead()
-        let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
+        let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil || videoExportTask != nil
             || photoPrintTask != nil || webAlbumTask != nil || tetherTask != nil || isImporting || archive.busy
         guard active != keepingAwake else { return }
         keepingAwake = active
@@ -1174,6 +1297,8 @@ package final class LibraryStore {
     package var blocksUpdateRestart: Bool {
         isBatchRunning
             || archive.busy
+            || videoExportTask != nil
+            || sharePreparation?.threeLight != nil || sharePreparation?.exposureBracket != nil
             || isImporting
             || (pendingExportCount > 0 && !isExportQueuePaused)
             || contactSheet?.isPrinting == true
@@ -1511,29 +1636,49 @@ package final class LibraryStore {
     /// can be cancelled without a trace.
     func runImport(_ urls: [URL], into targetRollID: UUID?, id: UUID) async {
         func isCancelled() -> Bool { importCancelled(id) }
-        let found = await Self.filesForImport(urls)
-        guard !isCancelled() else { return }
-        let intake = await prepareCard(found, roll: targetRollID.flatMap(activeRoll))
+        let resumed = activeImportFile != nil
+        do {
+            let found = try await beginImport(urls, into: targetRollID)
+            guard !isCancelled(), !interrupted(at: .prepared) else { return }
+            try await importFiles(found, source: urls.first, into: targetRollID, id: id)
+        } catch {
+            guard !isCancelled(), !(error is CancellationError) else { return }
+            if resumed { keepImportRequest = true }
+            if case ImportRequest.Failure.source(let url) = error {
+                alert = resumed ? .init("import.reconnect", "无法核对“%@”。请接回原磁盘并检查读取权限后继续。若文件已变动，请放弃这次导入，重新选择文件。", url.lastPathComponent) : .importUnavailable(url)
+            } else {
+                alert = requestError
+            }
+        }
+    }
+
+    private func importFiles(_ found: ImportFiles, source: URL?, into targetRollID: UUID?, id: UUID) async throws {
+        func isCancelled() -> Bool { importCancelled(id) }
+        if let failure = found.failure { alert = failure; return }
+        let intake = await prepareCard(found.files, roll: targetRollID.flatMap(activeRoll))
         guard !isCancelled(), let intake else { return }
         let files = intake.files
         if files.isEmpty, intake.folder != nil {
             statusNotice = StudioMessage("studio.import", "已导入 %@ 张", 0) + intake.detail
             return
         }
+        importState = ImportProgress()
+        importState?.activity = "import.checking"
         let originals = allAssets.filter { $0.trashedAt == nil }.map(\.url)
         let trashed = allAssets.filter { $0.trashedAt != nil }.map(\.url)
         let lookup = Task.detached(priority: .userInitiated) {
-            let duplicates = ImportDuplicates.find(in: files, originals: originals)
-            return (duplicates, ImportDuplicates.find(in: files.filter { !duplicates.contains($0) }, originals: trashed))
+            let duplicates = ImportDuplicates.matches(in: files, originals: originals)
+            return (duplicates, ImportDuplicates.matches(in: files.filter { duplicates[$0] == nil }, originals: trashed))
         }
-        let (duplicates, inTrash) = await withTaskCancellationHandler { await lookup.value } onCancel: { lookup.cancel() }
+        let (linked, removed) = await withTaskCancellationHandler { await lookup.value } onCancel: { lookup.cancel() }
+        let duplicates = Set(linked.keys), inTrash = Set(removed.keys)
         guard !isCancelled() else { return }
         guard !files.isEmpty else {
             alert = StudioMessage("studio.invalidImport", "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。")
             return
         }
 
-        let sourceFolder = intake.folder ?? urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
+        let sourceFolder = intake.folder ?? activeImportFile?.request.folder ?? source.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
         let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? L10n.text("新胶卷")
         var incoming = files
         let count = files.count { duplicates.contains($0) || inTrash.contains($0) }
@@ -1543,6 +1688,10 @@ package final class LibraryStore {
                 title: StudioMessage("studio.duplicates", "图库中已有 %@ 张照片", count),
                 accept: StudioMessage("studio.importAnyway", "仍然导入"),
                 cancel: StudioMessage("studio.skipDuplicates", "跳过重复照片"))
+            prompt.candidates = files.compactMap { file in
+                guard let existing = linked[file] ?? removed[file] else { return nil }
+                return file.standardizedFileURL == existing.standardizedFileURL ? file.path : file.path + "\n↔ " + existing.path
+            }
             let waiting = files.count(where: inTrash.contains)
             if waiting > 0 {
                 prompt.message = StudioMessage("studio.duplicatesInTrash", "其中 %@ 张在回收站里。", waiting)
@@ -1550,15 +1699,39 @@ package final class LibraryStore {
             }
             let answer = await askDuringImport(prompt)
             guard !isCancelled() else { return }
+            if answer == StudioPrompt.cancelImportAnswer {
+                cancelImport()
+                return
+            }
+            // The question can stay up while either side is changed or disconnected.
+            let compare = Task.detached(priority: .userInitiated) {
+                for (incoming, original) in linked.merging(removed, uniquingKeysWith: { first, _ in first }) {
+                    if Task.isCancelled { return false }
+                    if incoming.standardizedFileURL == original.standardizedFileURL { continue }
+                    guard let bytes = SourceFileRevision(incoming)?.size,
+                          (try? CardCopy.identical(incoming, original, bytes: bytes)) == true else { return false }
+                }
+                return true
+            }
+            let valid = await withTaskCancellationHandler { await compare.value } onCancel: { compare.cancel() }
+            guard !isCancelled() else { return }
+            guard valid else { alert = .importChanged; return }
             if answer == StudioPrompt.alternativeAnswer { restoring = await photosInTrash(of: inTrash) }
+            guard !isCancelled() else { return }
             if answer == nil || answer == StudioPrompt.alternativeAnswer {
                 incoming.removeAll { duplicates.contains($0) || inTrash.contains($0) }
             }
         }
         if incoming.isEmpty, !restoring.isEmpty {
+            activeImportFile?.request.restoredOnly = Array(restoring)
+            try await checkpoint()
+            if let request = activeImportFile?.request { try await checkOriginals(request) }
+            guard !isCancelled(), publishImport(rolls, restoring: restoring) else { return }
+            endImport(id)
             await restoreDuplicates(restoring)
             return
         }
+        activeImportFile?.request.restoredOnly = nil
         let notice = StudioMessage("studio.import", "已导入 %@ 张", incoming.count)
         var detail = !restoring.isEmpty ? StudioMessage("studio.restoredDuplicates", "，从回收站恢复 %@ 张", restoring.count)
             : count == 0 ? .empty : incoming.count == files.count
@@ -1568,12 +1741,18 @@ package final class LibraryStore {
         guard !incoming.isEmpty else { statusNotice = notice + detail; return }
         var groups = [ImportGroup(folder: sourceFolder ?? files[0].deletingLastPathComponent(), name: rollName, files: incoming)]
         if targetRollID == nil, case let folders = ImportGroup.groups(of: incoming), folders.count > 1 {
-            let answer = await askDuringImport(StudioPrompt(kind: .importFolders,
-                title: StudioMessage("studio.folders", "找到 %@ 个文件夹，共 %@ 张", folders.count, incoming.count),
-                accept: StudioMessage("studio.rollPerFolder", "每个文件夹一卷"),
-                alternative: StudioMessage("studio.singleRoll", "全部放进一卷")))
-            guard let answer else { return }
-            if answer != StudioPrompt.alternativeAnswer {
+            var split = activeImportFile?.request.split
+            if split == nil {
+                let answer = await askDuringImport(StudioPrompt(kind: .importFolders,
+                    title: StudioMessage("studio.folders", "找到 %@ 个文件夹，共 %@ 张", folders.count, incoming.count),
+                    accept: StudioMessage("studio.rollPerFolder", "每个文件夹一卷"),
+                    alternative: StudioMessage("studio.singleRoll", "全部放进一卷")))
+                guard let answer, !isCancelled() else { return }
+                split = answer != StudioPrompt.alternativeAnswer
+                activeImportFile?.request.split = split
+                try await checkpoint()
+            }
+            if split == true {
                 groups = folders
                 detail += StudioMessage("studio.intoRolls", "，分成 %@ 卷", folders.count)
             }
@@ -1584,9 +1763,11 @@ package final class LibraryStore {
                 groups = [ImportGroup(folder: left.folder, name: left.name, files: incoming)]
             }
         }
-        let assets = await readImport(groups.flatMap(\.files))
-        _ = await finishImport(assets, groups: groups, id: id, source: incoming.first, into: targetRollID,
-                               restoring: restoring, undoNotice: intake.undoNotice, detail: detail)
+        let assets = try await readCheckedImport(groups.flatMap(\.files))
+        guard !isCancelled() else { return }
+        _ = try await finishImport(assets, groups: groups, id: id, source: incoming.first, into: targetRollID,
+                                   restoring: restoring, undoNotice: intake.undoNotice, detail: detail,
+                                   intake: intake, offline: found.offline)
     }
 
     private func importCancelled(_ id: UUID) -> Bool {
@@ -1596,10 +1777,28 @@ package final class LibraryStore {
         return true
     }
 
-    nonisolated static func filesForImport(_ urls: [URL]) async -> [URL] {
+    nonisolated static func filesForImport(_ urls: [URL]) async -> ImportFiles {
         let search = Task.detached(priority: .userInitiated) {
-            urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
-                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            var found = ImportFiles()
+            for url in urls {
+                if Task.isCancelled { break }
+                // An explicitly linked offline photo is different from a file
+                // that was just enumerated and disappeared during this import.
+                if !url.hasDirectoryPath, !FileManager.default.fileExists(atPath: url.path) {
+                    // Picker paths can lose their trailing slash once the
+                    // folder is gone. Only supported photos can be linked.
+                    guard StudioGeometry.supportedExtensions.contains(url.pathExtension.lowercased()) else {
+                        found.failure = .importUnavailable(url)
+                        break
+                    }
+                    found.offline.insert(url)
+                }
+                let files = Self.expandURL(url) { found.failure = .importUnavailable($0) }
+                if found.failure != nil { break }
+                found.files += files.filter { !$0.hasDirectoryPath && StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+            }
+            found.files.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            return found
         }
         return await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
     }
@@ -1607,11 +1806,31 @@ package final class LibraryStore {
     /// Interactive import and Shortcuts share the rig, undo, selection and save steps.
     func finishImport(
         _ assets: [FilmAsset], groups: [ImportGroup], id: UUID, source: URL?, into targetRollID: UUID? = nil,
-        restoring: Set<UUID> = [], undoNotice: StudioMessage? = nil, detail: StudioMessage = .empty, requiresWrite: Bool = false
-    ) async -> UUID? {
+        restoring: Set<UUID> = [], undoNotice: StudioMessage? = nil, detail: StudioMessage = .empty, requiresWrite: Bool = false,
+        intake: CardIntake? = nil, offline: Set<URL> = []
+    ) async throws -> UUID? {
         let notice = StudioMessage("studio.import", "已导入 %@ 张", assets.count)
         var detail = detail
         func isCancelled() -> Bool { importCancelled(id) }
+        // Flat-field validation and a batch can take minutes. Verify the
+        // complete set, including both card copies, after those waits.
+        func ready() async throws -> Bool {
+            guard let intake else { return !isCancelled() }
+            repeat {
+                await awaitBatch()
+                try Task.checkCancellation()
+                let request = activeImportFile?.request
+                let check = Task.detached(priority: .userInitiated) { () throws -> StudioMessage? in
+                    if let failure = intake.failureAfterReading(assets, offline: offline) { return failure }
+                    try request?.checkFiles()
+                    return nil
+                }
+                let failure = try await withTaskCancellationHandler { try await check.value } onCancel: { check.cancel() }
+                guard !isCancelled() else { return false }
+                if let failure { alert = failure; return false }
+            } while isBatchRunning
+            return true
+        }
         guard !isCancelled() else { return nil }
         await awaitBatch()
         let known = Set(targetRollID.flatMap(activeRoll)?.assets.map(\.id) ?? [])
@@ -1626,14 +1845,17 @@ package final class LibraryStore {
                 }
                 await awaitBatch()
             }
-            guard !isCancelled() else { return nil }
+            guard try await ready() else { return nil }
             guard let index = rolls.firstIndex(where: { $0.id == targetRollID && $0.removedAt == nil }),
                   rolls[index].flatFieldProfile == profile else {
                 alert = StudioMessage("studio.changed", "导入期间胶卷或平场已更改，请重新导入。")
                 return nil
             }
-            guard registerUndo("导入胶片到本卷", undoNotice: undoNotice) else { return nil }
-            rolls[index].appendImportedSources(assets)
+            var proposal = rolls
+            proposal[index].appendImportedSources(assets)
+            guard publishImport(proposal, restoring: restoring),
+                  registerUndo(.init(.importIntoRoll), undoNotice: undoNotice) else { return nil }
+            rolls[index] = proposal[index]
             selectedRollID = targetRollID
             importedPhotos = rolls[index].assets.map(\.id).filter { !known.contains($0) }
             importedOneRoll = false
@@ -1662,14 +1884,18 @@ package final class LibraryStore {
                 await awaitBatch()
                 guard !isCancelled() else { return nil }
             }
+            guard try await ready() else { return nil }
             guard !requiresWrite || (!isLibraryWriteProtected && libraryWriter.canWrite()) else { return nil }
-            guard registerUndo("导入胶片", undoNotice: undoNotice) else { return nil }
+            guard publishImport(rolls + added, restoring: restoring) else { return nil }
+            guard registerUndo(.init(.importFilm), undoNotice: undoNotice) else { return nil }
+            firstRollID = rolls.isEmpty && added.count == 1 && !requiresWrite ? added.first?.id : nil
             rolls += added
             selectedRollID = added.first?.id
             importedPhotos = added.flatMap { $0.assets.map(\.id) }
             importedOneRoll = added.count == 1
         }
         let importedID = selectedRollID
+        let committed = activeImportFile != nil
         endImport(id)
         takeFromTrash(restoring)
         selectedSection = .roll
@@ -1680,7 +1906,7 @@ package final class LibraryStore {
         selectionAnchorID = firstID
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
-        saveLibrary()
+        if !committed { saveLibrary() }
         recordEvent(.imported, source: source)
         statusNotice = notice + detail
         await showOpenedCollection(
@@ -1704,7 +1930,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo("去色罩", changing: photoInView) else { return }
+        guard registerUndo(.init(.convert), changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
@@ -1748,7 +1974,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo(ids.count > 1 ? L10n.text("重置 %@ 张", ids.count) : "重置调整", changing: ids) else { return }
+        guard registerUndo(ids.count > 1 ? .init(.resetMany, value: String(ids.count)) : "重置调整", changing: ids) else { return }
 
         for id in ids {
             guard let index = location(of: id)?.roll else { continue }
@@ -1783,11 +2009,11 @@ package final class LibraryStore {
     package func setMixer(_ bands: [MixerBand]) {
         var a = FilmAdjustments.neutral
         a.colorMixer = bands
-        updateAdjustment(\.colorMixer, a.activeMixer, actionName: "混色器")
+        updateAdjustment(\.colorMixer, a.activeMixer, actionName: .init(.colorMixer))
     }
 
     package func toggleSection(_ section: DevelopmentSection) {
-        guard let current = selectedAsset?.adjustments, registerUndo("切换调整组", changing: photoInView) else { return }
+        guard let current = selectedAsset?.adjustments, registerUndo(.init(.pausedSections), changing: photoInView) else { return }
         let paused = DevelopmentSection.allCases.filter {
             (current.pausedSections?.contains($0) == true) != ($0 == section)
         }
@@ -1799,25 +2025,25 @@ package final class LibraryStore {
         schedulePreviewRender()
     }
 
-    package func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: "曝光") }
-    package func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: "对比度") }
+    package func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: control(.exposure).editAction) }
+    package func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: control(.contrast).editAction) }
     package func setHighlights(_ value: Double) {
         // The legacy tone model cannot brighten highlights.
-        updateAdjustment(\.highlights, value, actionName: "高光", adoptingToneLevels: value > 0)
+        updateAdjustment(\.highlights, value, actionName: control(.highlights).editAction, adoptingToneLevels: value > 0)
     }
-    package func setShadows(_ value: Double) { updateAdjustment(\.shadows, value, actionName: "阴影") }
+    package func setShadows(_ value: Double) { updateAdjustment(\.shadows, value, actionName: control(.shadows).editAction) }
     package func setWhites(_ value: Double) {
-        updateAdjustment(\.whites, value, actionName: "白色色阶", adoptingToneLevels: true)
+        updateAdjustment(\.whites, value, actionName: control(.whites).editAction, adoptingToneLevels: true)
     }
     package func setBlacks(_ value: Double) {
-        updateAdjustment(\.blacks, value, actionName: "黑色色阶", adoptingToneLevels: true)
+        updateAdjustment(\.blacks, value, actionName: control(.blacks).editAction, adoptingToneLevels: true)
     }
-    package func setSaturation(_ value: Double) { updateAdjustment(\.saturation, value, actionName: "饱和度") }
-    package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
-    package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
+    package func setSaturation(_ value: Double) { updateAdjustment(\.saturation, value, actionName: control(.saturation).editAction) }
+    package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: control(.temperature).editAction) }
+    package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: control(.tint).editAction) }
 
     package func setPaperResponse(_ response: ColorPaperResponse) {
-        updateAdjustment(\.paperResponse, response, actionName: "相纸响应")
+        updateAdjustment(\.paperResponse, response, actionName: .init(.paperResponse))
     }
 
     package func setNegativeConversionMethod(_ method: NegativeConversionMethod) {
@@ -1826,7 +2052,7 @@ package final class LibraryStore {
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         finishSpatialEditing(silent: true)
-        guard registerUndo("切换显影方法", changing: photoInView) else { return }
+        guard registerUndo(.init(.negativeConversionMethod), changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.negativeConversionMethod = method
             asset.isEdited = true
@@ -1951,7 +2177,7 @@ package final class LibraryStore {
                 statusNotice = StudioMessage("studio.noDensity", "密度参考未应用")
                 return
             }
-            guard registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样", changing: [asset.id]) else {
+            guard registerUndo(mode == .densityFilmBase ? .init(.densityFilmBase) : .init(.maximumDensity), changing: [asset.id]) else {
                 finishSpatialEditing(silent: true)
                 return
             }
@@ -1992,7 +2218,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         // For a frame that shares the range of its roll, automatic is its own.
         if selectedAsset.flatMap(sharedRangeRole) == .shared, !hasMultipleSelection { return toggleOwnRange() }
-        guard registerUndo("恢复自动密度参考", changing: photoInView) else { return }
+        guard registerUndo(.init(.densityCalibration), changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             // A ColorChecker calibration is independent of the Dmin/Dmax
             // samples and survives returning to automatic anchors.
@@ -2020,7 +2246,7 @@ package final class LibraryStore {
         let sharedBase = calibration.filmBaseReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
         let sharedMaximum = calibration.maximumDensityReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
         let ids = changeable(rolls[rollIndex].assets.map(\.id))
-        guard registerUndo("同步密度参考到整卷", changing: ids) else { return }
+        guard registerUndo(.init(.syncDensity), changing: ids) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.adjustments.negativeConversionMethod = .densityV1
@@ -2118,7 +2344,7 @@ package final class LibraryStore {
                     snapshot: asset,
                     expectedFlatFieldRevision: expectedFlatFieldRevision
                   ) else { return }
-            guard registerUndo("区域白平衡取样", changing: [asset.id]) else {
+            guard registerUndo(.init(.sampleWhite), changing: [asset.id]) else {
                 finishSpatialEditing(silent: true)
                 return
             }
@@ -2159,7 +2385,7 @@ package final class LibraryStore {
         guard abs(strength - correction.strength) > 0.000_001 else { return }
         correction.strength = strength
         if let selectedAssetID {
-            guard registerUndo("区域白平衡强度", coalescing: "wb-strength|\(selectedAssetID)", changing: photoInView) else { return }
+            guard registerUndo(.init(.neutralWhiteBalance), coalescing: "wb-strength|\(selectedAssetID)", changing: photoInView) else { return }
         }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
@@ -2217,7 +2443,7 @@ package final class LibraryStore {
 
     package func resetColorGrading() {
         guard selectedAsset?.adjustments.resolvedColorGrading.isNeutral == false else { return }
-        guard registerUndo("重置三向调色", changing: photoInView) else { return }
+        guard registerUndo(.init(.clearGrading), changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments.colorGrading = nil
@@ -2232,7 +2458,7 @@ package final class LibraryStore {
     }
 
     package func setBorderTone(_ value: BorderTone) {
-        updateAdjustment(\.borderTone, value, actionName: "边框色调")
+        updateAdjustment(\.borderTone, value, actionName: .init(.borderTone))
     }
 
     // Keep user edits, never the measurements of a fallback preview.
@@ -2262,9 +2488,9 @@ package final class LibraryStore {
         }
         isShowingOriginal.toggle()
         statusNotice = isShowingOriginal ? StudioMessage("studio.showing", "正在显示未调整原片…") : StudioMessage("studio.returning", "正在返回显影效果…")
-        Task { [weak self] in
-            await self?.renderSelectedPreview()
-        }
+        // Retire the previous variant before it can commit or another key arrives.
+        if isRendering { invalidatePreviewRendering() }
+        enqueuePreview(delay: isRunningThroughPhotos ? .run : nil)
     }
 
     package func relinkRollWithPanel(_ id: UUID) {
@@ -2490,6 +2716,22 @@ package final class LibraryStore {
                         maxDimension: previewDimension, forceAnalysis: false)
                 }
             }
+            // Soft proofing is a presentation transform on the finished
+            // preview. Keep the developed pixels, thumbnails and export
+            // queue untouched, and leave the normal preview visible when a
+            // profile is moved or malformed.
+            if !renderedAsOriginal, softProofSettings.enabled {
+                do {
+                    frame.image = try softProof(frame.image, for: asset)
+                    softProofError = nil
+                } catch let error as SoftProofError {
+                    softProofError = error
+                } catch {
+                    softProofError = .transformUnavailable
+                }
+            } else {
+                softProofError = nil
+            }
             PreviewTrace.record("rendered \(generation)")
             #if JNL_STORE_DIAGNOSTICS
             await beforePreviewCommit?()
@@ -2604,7 +2846,8 @@ package final class LibraryStore {
         } catch {
             if refreshingDetail || error is CancellationError { return }
             guard generation == previewGeneration, asset.id == selectedAssetID else { return }
-            let failure = StudioMessage.failure(error)
+            let failure = await readFailure(error, for: asset)
+            guard !Task.isCancelled, generation == previewGeneration, asset.id == selectedAssetID else { return }
             // The list of failed photos already says why.
             if !isShowingBatchFailures || !openBatchFailures.contains(where: { $0.id == asset.id }) { alert = failure }
             if thumbnailsOnDemand { reportedPreviewFailure = failure }
@@ -2861,7 +3104,7 @@ package final class LibraryStore {
     package func updateAdjustment<Value: Equatable>(
         _ keyPath: WritableKeyPath<FilmAdjustments, Value>,
         _ value: Value,
-        actionName: String,
+        actionName: EditAction,
         adoptingToneLevels: Bool = false
     ) {
         guard selectedSection != .trash, let selectedAssetID,
@@ -2886,7 +3129,7 @@ package final class LibraryStore {
         var proposed = current
         mutation(&proposed)
         guard proposed != current else { return }
-        guard registerUndo("三向调色", coalescing: "grading|\(selectedAssetID)", changing: photoInView) else { return }
+        guard registerUndo(.init(.colorGrading), coalescing: "grading|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var grading = asset.adjustments.resolvedColorGrading
@@ -2921,14 +3164,25 @@ package final class LibraryStore {
     /// search or filter has hidden; the previewed photo stays actionable even
     /// when an edit (e.g. a rating below the filter) just hid it.
     package var effectiveSelectionIDs: Set<UUID> {
-        let base = selectedAssetIDs.isEmpty
-            ? Set(selectedAssetID.map { [$0] } ?? [])
-            : selectedAssetIDs
-        guard !base.isEmpty else { return [] }
-        let visible = Set(filteredAssets.map(\.id))
-        let shown = base.intersection(visible)
-        if !shown.isEmpty { return shown }
-        return selectedAssetID.map { [$0] } ?? []
+        // Observe all three inputs even when the previous reader did the work.
+        let selected = selectedAssetIDs, primary = selectedAssetID
+        _ = visibleAssetsRevision
+        if let cachedSelection { return cachedSelection.ids }
+        var ids = selected
+        // A lone primary is actionable whether or not it is still visible.
+        if !selected.isEmpty, selected.count != 1 || selected.first != primary {
+            // Intersect in one pass, keeping at most the selected IDs.
+            let visible = filteredAssets
+            ids = []
+            ids.reserveCapacity(min(visible.count, selected.count))
+            for photo in visible where selected.contains(photo.id) {
+                ids.insert(photo.id)
+                if ids.count == selected.count { break }
+            }
+        }
+        if ids.isEmpty, let primary { ids.insert(primary) }
+        cachedSelection = (ids, nil)
+        return ids
     }
 
     /// Drops selected photos that a new search or filter hides, and moves the
@@ -3207,6 +3461,7 @@ package final class LibraryStore {
 
     internal func invalidateVisibleAssets() {
         cachedVisibleAssets = nil
+        cachedSelection = nil
         cachedCounts = nil
         firstPhotos = [:]
         visibleAssetsRevision &+= 1
@@ -3405,13 +3660,18 @@ package final class LibraryStore {
         }
     }
 
-    nonisolated static func expandURL(_ url: URL) -> [URL] {
+    nonisolated static func expandURL(_ url: URL, unavailable: ((URL) -> Void)? = nil) -> [URL] {
         guard url.hasDirectoryPath else { return [url] }
+        if let unavailable, !FileManager.default.isReadableFile(atPath: url.path) {
+            unavailable(url)
+            return []
+        }
         guard let enumerator = FileManager.default.enumerator(
             at: url,
             includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return [] }
+            options: [.skipsHiddenFiles, .skipsPackageDescendants],
+            errorHandler: { file, _ in unavailable?(file); return unavailable == nil }
+        ) else { unavailable?(url); return [] }
         // Windows does not hide the "._DSC0001.NEF" a Mac leaves on a drive.
         var files: [URL] = []
         while !Task.isCancelled, let next = enumerator.nextObject() {
@@ -3558,7 +3818,17 @@ package extension LibraryStore {
                 )
                 guard !Task.isCancelled, generation == detailPreviewGeneration,
                       acceptsDetail(input, source: base.sourceIdentity) else { return }
-                detailPreviewImage = base.image
+                if !input.original, softProofSettings.enabled,
+                   let url = softProofSettings.profileURL,
+                   let profile = try? SoftProofProfile.read(url),
+                   let proofed = try? detailPipeline.softProof(
+                       base.image, profile: profile, intent: softProofSettings.intent,
+                       gamutWarning: softProofSettings.gamutWarning
+                   ) {
+                    detailPreviewImage = proofed
+                } else {
+                    detailPreviewImage = base.image
+                }
             } catch {
                 // The regular preview stays visible; nothing to report.
             }
