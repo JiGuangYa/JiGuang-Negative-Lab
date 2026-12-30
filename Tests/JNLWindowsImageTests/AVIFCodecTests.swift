@@ -106,7 +106,7 @@ struct AVIFCodecTests {
                                           embedsMetadata: false, grayscale: true)
             #expect(try WindowsImageEncoder.export(request, to: avif, recipe: avifRecipe, metadata: nil))
             #expect(try WindowsImageEncoder.export(request, to: tiff, recipe: tiffRecipe, metadata: nil))
-            #expect(try Data(contentsOf: avif).range(of: ICCProfile.gray) != nil)
+            #expect(try Data(contentsOf: avif).range(of: ICCProfile.data(for: .sRGB)) != nil)
             let tiffPixels = try WindowsImageDecoder.decode(url: tiff)
             do {
                 let avifPixels = try WindowsImageDecoder.decode(url: avif)

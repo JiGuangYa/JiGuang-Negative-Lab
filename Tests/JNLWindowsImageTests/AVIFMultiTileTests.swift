@@ -5,7 +5,7 @@ import JNLStudio
 import JNLWindowsImage
 import Testing
 
-@Suite("AVIF Windows multi-tile and sequence")
+@Suite("AVIF Windows multi-tile")
 struct AVIFMultiTileTests {
     @Test func exportsTallImageSpanningMultipleStreamTiles() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -26,37 +26,29 @@ struct AVIFMultiTileTests {
             try #require(wrote)
             let bytes = try Data(contentsOf: url)
             #expect(bytes.range(of: ICCProfile.data(for: .displayP3)) != nil)
+            let reference = root.appendingPathComponent("tall-\(depth).tif")
+            let tiff = ExportRecipe(format: .tiff, bitDepth: depth == 10 ? .sixteen : .eight, colorSpace: .displayP3,
+                                    embedsMetadata: false)
+            try #require(try WindowsImageEncoder.export(request, to: reference, recipe: tiff, metadata: nil))
+            let expected = try WindowsImageDecoder.decode(url: reference)
+            // Hosts without the AV1 extension cannot read the file back.
             if let decoded = try? WindowsImageDecoder.decode(url: url) {
                 #expect(decoded.width == width && decoded.height == height)
+                let worst = zip(decoded.pixels, expected.pixels).map { abs(Int($0) - Int($1)) }.max() ?? 255
+                #expect(worst <= 12, "depth \(depth) differs from the TIFF by \(worst)")
+                print("AVIF depth \(depth) against TIFF: worst channel difference \(worst) of 255")
+            } else {
+                print("AVIF depth \(depth): no AV1 decoder on this host, pixels not compared")
             }
         }
     }
 
-    @Test func sequenceAVIFWritesEncodedPixelsWithoutInverting() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        let width = 16, height = 80
-        var rgba = Data(count: width * height * 4)
-        rgba.withUnsafeMutableBytes { dst in
-            for i in 0..<(width * height) {
-                dst[i * 4] = 240; dst[i * 4 + 1] = 20; dst[i * 4 + 2] = 20; dst[i * 4 + 3] = 255
-            }
+    @Test func sequencesRefuseAVIFAndLeaveNoFile() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".avif")
+        let pixels = try SequencePixels(width: 16, height: 80, depth: .eight, data: Data(count: 16 * 80 * 4))
+        #expect(throws: (any Error).self) {
+            try WindowsImageEncoder.writeSequence(pixels, to: url, recipe: ExportRecipe(format: .avif))
         }
-        let pixels = try SequencePixels(width: width, height: height, depth: .eight, data: rgba)
-        for depth in [8, 10] {
-            let recipe = ExportRecipe(format: .avif, colorSpace: .sRGB, jpegQuality: 1,
-                                      avifBitDepth: depth, embedsMetadata: false)
-            let url = root.appendingPathComponent("seq-\(depth).avif")
-            try WindowsImageEncoder.writeSequence(pixels, to: url, recipe: recipe)
-            let bytes = try Data(contentsOf: url)
-            #expect(bytes.range(of: ICCProfile.data(for: .sRGB)) != nil)
-            if let decoded = try? WindowsImageDecoder.decode(url: url) {
-                #expect(decoded.width == width && decoded.height == height)
-                // Must stay bright red (not inverted to cyan/dark).
-                let first = decoded.pixels[0]
-                #expect(first.x > 0.7 && first.y < 0.25 && first.z < 0.25)
-            }
-        }
+        #expect(!FileManager.default.fileExists(atPath: url.path))
     }
 }
