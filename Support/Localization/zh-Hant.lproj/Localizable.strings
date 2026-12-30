@@ -3553,3 +3553,8 @@
 "windows.video.title" = "片頭標題（可選）";
 
 "lightbox.video" = "輸出無聲影片";
+
+/* C23 AVIF export */
+"windows.avif" = "AVIF";
+"windows.export.avifQuality" = "AVIF 品質";
+"windows.export.avifDepth" = "AVIF 位元深度，支援 8 位元或 10 位元。";

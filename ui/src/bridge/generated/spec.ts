@@ -301,6 +301,10 @@ export const archiveLimits = {
   "minISO": 1,
   "notes": 1000
 }
+export const avifDepths = [
+  8,
+  10
+] as const
 export const bridgeVersion = 1
 export const brushDefault = 0.012
 export const canvasKeys = {
@@ -2600,7 +2604,8 @@ export const flatEncoding = {
 } as const
 export const formats = [
   "jpeg",
-  "tiff"
+  "tiff",
+  "avif"
 ] as const
 export const frame = {
   "height": 0.77,

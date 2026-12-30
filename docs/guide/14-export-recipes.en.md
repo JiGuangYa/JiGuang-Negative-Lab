@@ -6,7 +6,7 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 <!-- table: export -->
 | Option | Choices |
 | --- | --- |
-| Format | JPEG, TIFF |
+| Format | JPEG, TIFF, AVIF |
 | Bit depth | 8, 16 |
 | Colour space | sRGB, Display P3, Adobe RGB (1998) |
 | Print resolution (dpi) | 200, 240, 300, 360, 600 |
@@ -16,6 +16,7 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 - For an archive or more editing: 16-bit TIFF and Adobe RGB.
 - JNL never enlarges a photo. If the original is smaller, its own size is used.
 - JPEG always has 8 bits.
+- AVIF has its own quality slider and supports 8-bit or 10-bit output. It keeps the ICC profile and baked orientation, and omits XMP when catalogue metadata is off.
 - Photos that are not developed or are offline are skipped and listed.
 
 Choose **Preview JPEG at 100%** to inspect the first ready photo with the main JPEG recipe. JNL encodes one temporary file with the actual export settings and reopens it. Each output pixel occupies one display pixel. Use the horizontal and vertical sliders or focus them with Tab and press the arrow keys. Coordinates start at the top left. Adjust quality, size or sharpening to compare the same part of the picture. Close the preview to cancel. Nothing enters the queue or the export folder.

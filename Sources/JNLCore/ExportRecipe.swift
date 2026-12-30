@@ -7,6 +7,7 @@ public enum ExportPicture: String, CaseIterable, Codable, Sendable {
 public enum ExportFileFormat: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case jpeg
     case tiff
+    case avif
 
     public var id: String { rawValue }
 
@@ -14,13 +15,19 @@ public enum ExportFileFormat: String, CaseIterable, Codable, Hashable, Identifia
         switch self {
         case .jpeg: "jpg"
         case .tiff: "tif"
+        case .avif: "avif"
         }
     }
 }
 
 public enum ExportBitDepth: Int, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case eight = 8
+    /// AVIF's native 10-bit profile. It is intentionally omitted from
+    /// `allCases` so legacy TIFF/sequence loops remain 8/16-bit only.
+    case ten = 10
     case sixteen = 16
+
+    public static var allCases: [Self] { [.eight, .sixteen] }
 
     public var id: Int { rawValue }
 }
@@ -104,6 +111,10 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     public var bitDepth: ExportBitDepth
     public var colorSpace: ExportColorSpace
     public var jpegQuality: Double
+    /// AVIF sample depth. Absent keeps the legacy 8-bit default. The field is
+    /// optional so every JPEG, TIFF and older queue document keeps its wire
+    /// representation unchanged.
+    public var avifBitDepth: Int?
     public var filenameSuffix: String
     /// Optional long-edge limit in pixels; nil exports at full resolution.
     /// Optional so queue documents written before 0.17 decode unchanged.
@@ -148,6 +159,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         bitDepth: ExportBitDepth = .eight,
         colorSpace: ExportColorSpace = .sRGB,
         jpegQuality: Double = 0.95,
+        avifBitDepth: Int? = nil,
         filenameSuffix: String = "-JNL",
         maxLongEdge: Int? = nil,
         embedsMetadata: Bool? = nil,
@@ -163,6 +175,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         self.bitDepth = bitDepth
         self.colorSpace = colorSpace
         self.jpegQuality = jpegQuality
+        self.avifBitDepth = avifBitDepth == 10 ? 10 : nil
         self.filenameSuffix = filenameSuffix
         self.maxLongEdge = maxLongEdge
         self.embedsMetadata = embedsMetadata
@@ -238,6 +251,14 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         if value.format == .jpeg {
             value.bitDepth = .eight
         }
+        if value.format != .avif {
+            value.avifBitDepth = nil
+        } else if value.avifBitDepth != 10 {
+            value.avifBitDepth = nil
+            value.bitDepth = .eight
+        } else {
+            value.bitDepth = .eight
+        }
         value.jpegQuality = min(1, max(0.1, value.jpegQuality.isFinite ? value.jpegQuality : 0.95))
         value.filenameSuffix = Self.sanitizedSuffix(value.filenameSuffix)
         value.printSize = value.printSize?.normalized
@@ -251,6 +272,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     }
 
     public var fileExtension: String { isLinearDNG ? "dng" : format.fileExtension }
+
+    public var resolvedAVIFBitDepth: Int { format == .avif && avifBitDepth == 10 ? 10 : 8 }
 
     /// Grading and looks follow the monochrome conversion. All film edge
     /// tones and the non-white gallery boards contain some colour as well.

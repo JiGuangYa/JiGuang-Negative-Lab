@@ -514,6 +514,9 @@
         "jpegQuality": {
           "type": "number"
         },
+        "avifBitDepth": {
+          "type": "integer"
+        },
         "filenameSuffix": {
           "type": "string"
         },
@@ -556,12 +559,14 @@
     "ExportFileFormat": {
       "enum": [
         "jpeg",
-        "tiff"
+        "tiff",
+        "avif"
       ]
     },
     "ExportBitDepth": {
       "enum": [
         8,
+        10,
         16
       ]
     },

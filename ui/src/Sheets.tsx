@@ -26,7 +26,7 @@ import { displayPath } from './design/paths'
 import { client, sheet, command, fail, useUI, get, ui, confirmAction, current, textScale } from './store'
 import { quit } from './Menus'
 import { rank } from './palette'
-import { standard, groups, recipe, printSize, sizes, ranges, exportPictures, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
+import { standard, groups, recipe, printSize, sizes, ranges, exportPictures, formats, spaces, depths, avifDepths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
 import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, speedEditKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
@@ -311,23 +311,27 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         />
       </div>
       <div className={s.form}>
+      <div data-feature="export.avif">
         <Pick
           data-feature="export.format"
           disabled={flat}
           title={reason}
           value={d.linearDNG ? 'dng' : d.format}
           options={d.linearDNG ? ['dng'] : formats}
-          format={d.linearDNG ? () => 'DNG' : undefined}
-          change={(format) => { if (format !== 'dng') update({ format, bitDepth: format === 'jpeg' ? 8 : d.bitDepth }) }}
+          format={d.linearDNG ? () => 'DNG' : (v) => v === 'avif' ? t('windows.avif') : v.toUpperCase()}
+          change={(format) => { if (format !== 'dng') update({ format, bitDepth: format === 'jpeg' ? 8 : d.bitDepth, avifBitDepth: format === 'avif' ? (d.avifBitDepth ?? 8) : undefined }) }}
         />
+      </div>
         <Pick
           data-feature="export.depth"
-          value={String(d.bitDepth)}
+          value={d.format === 'avif' ? String(d.avifBitDepth ?? 8) : String(d.bitDepth)}
           disabled={flat || d.format === 'jpeg'}
           title={reason}
-          options={depths.map(String)}
+          options={(d.format === 'avif' ? avifDepths : depths).map(String)}
           format={(v) => t('bitDepth', v)}
-          change={(v) => update({ bitDepth: v === '8' ? 8 : 16 })}
+          change={(v) => d.format === 'avif'
+            ? update({ avifBitDepth: v === '10' ? 10 : undefined })
+            : update({ bitDepth: v === '8' ? 8 : 16 })}
         />
         <Pick
           data-feature="export.colorspace"
@@ -370,7 +374,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       {d.printSize && (
         <PrintSize size={d.printSize} change={(printSize) => update({ printSize })} check={check?.print} photos={ids.length} />
       )}
-      {draft.format === 'jpeg' && (
+      {(draft.format === 'jpeg' || draft.format === 'avif') && (
         <fieldset disabled={flat} title={reason} style={{ display: 'contents' }}>
           <Slider
             data-feature="export.quality"
@@ -532,7 +536,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
                 {check && ' · ' + t('export.fileCount', check.files)}
               </strong>
               <span>
-                {summary}{d.format === 'jpeg' && ' · ' + Math.round(d.jpegQuality * 100) + '%'}
+                {summary}{(d.format === 'jpeg' || d.format === 'avif') && ' · ' + Math.round(d.jpegQuality * 100) + '%'}
                 {outputs > 1 && ' · ' + t('firstRoll.additional', outputs - 1)}
               </span>
               {/* Elide the start of a long path, keeping the destination visible. */}

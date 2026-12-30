@@ -1,0 +1,100 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import JNLCore
+import JNLStudio
+import Testing
+@testable import JNLApp
+
+@Suite(.serialized)
+struct AVIFWriterTests {
+    private func pixelDepths(_ bytes: Data) -> [UInt8] {
+        let marker = Array("pixi".utf8)
+        guard bytes.count >= 13 else { return [] }
+        for offset in 0...(bytes.count - 13) where Array(bytes[offset..<(offset + 4)]) == marker {
+            let count = Int(bytes[offset + 8])
+            let start = offset + 9
+            guard count > 0, start + count <= bytes.count else { continue }
+            return Array(bytes[start..<(start + count)])
+        }
+        return []
+    }
+
+    private func makeRamp(_ url: URL, width: Int = 13, height: Int = 5) throws {
+        let context = try #require(CGContext(data: nil, width: width, height: height,
+                                             bitsPerComponent: 8, bytesPerRow: width * 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        for x in 0..<width {
+            let t = CGFloat(x) / CGFloat(width - 1)
+            context.setFillColor(red: t, green: 0.15 + 0.6 * t, blue: 1 - t, alpha: 1)
+            context.fill(CGRect(x: x, y: 0, width: 1, height: height))
+        }
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(destination))
+    }
+
+    @Test func writesEightAndTenBitProfilesAndHonoursMetadataPrivacy() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appendingPathComponent("scan.jpg")
+        let context = try #require(CGContext(data: nil, width: 9, height: 7, bitsPerComponent: 8,
+                                             bytesPerRow: 36, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.setFillColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 9, height: 7))
+        let writer = try #require(CGImageDestinationCreateWithURL(input as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(writer, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(writer))
+        let asset = FilmAsset(url: input)
+        let metadata = try JSONDecoder().decode(ExportMetadata.self, from: Data(
+            #"{"title":"AVIF","rating":4,"colorLabel":1}"#.utf8))
+        for (depth, privateData) in [(nil, false), (10, true)] {
+            var recipe = ExportRecipe(format: .avif, jpegQuality: 0.82, avifBitDepth: depth)
+            recipe.embedsMetadata = privateData ? false : true
+            let file = root.appendingPathComponent("r-\(depth ?? 8).avif")
+            #expect(try await ImagePipeline().export(asset: asset, to: file, recipe: recipe, metadata: metadata))
+            let bytes = try Data(contentsOf: file)
+            #expect(bytes.starts(with: Data([0x00, 0x00, 0x00])))
+            #expect(CGImageSourceCreateWithURL(file as CFURL, nil) != nil)
+            if privateData {
+                #expect(bytes.range(of: Data("xmpmeta".utf8)) == nil)
+            } else {
+                #expect(bytes.range(of: Data("xmpmeta".utf8)) != nil)
+            }
+        }
+    }
+
+    @Test func independentlyReadsOddRampAndChecksAVIFProperties() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appendingPathComponent("ramp.jpg")
+        try makeRamp(input)
+        for depth in [8, 10] {
+            let recipe = ExportRecipe(format: .avif, colorSpace: .displayP3, jpegQuality: 1,
+                                      avifBitDepth: depth, embedsMetadata: false)
+            let file = root.appendingPathComponent("ramp-\(depth).avif")
+            #expect(try await ImagePipeline().export(asset: FilmAsset(url: input), to: file, recipe: recipe))
+            let bytes = try Data(contentsOf: file)
+            #expect(pixelDepths(bytes) == Array(repeating: UInt8(depth), count: 3))
+            #expect(bytes.range(of: Data("prof".utf8)) != nil)
+            #expect(bytes.range(of: Data("xmpmeta".utf8)) == nil)
+
+            let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(image.width == 13)
+            #expect(image.height == 5)
+            let context = try #require(CGContext(data: nil, width: image.width, height: image.height,
+                                                 bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+            #expect(Int(pixels[0]) + 24 < Int(pixels[(image.width - 1) * 4]))
+            #expect(Int(pixels[2]) > Int(pixels[(image.width - 1) * 4 + 2]) + 24)
+        }
+    }
+}

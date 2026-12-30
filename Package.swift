@@ -24,6 +24,8 @@ var products: [Product] = [
 ]
 
 var cliDependencies: [Target.Dependency] = ["JNLCore"]
+import Foundation
+let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 
 var targets: [Target] = [
     .target(name: "JNLStudioBridge", dependencies: ["JNLCore", "JNLStudio", "JNLRender"]),
@@ -57,8 +59,6 @@ updateDependencies.append("CJNLWindowsUpdate")
 targets.append(.target(name: "CJNLWindowsUpdate", linkerSettings: [
     .linkedLibrary("winhttp"), .linkedLibrary("bcrypt"), .linkedLibrary("version")
 ]))
-import Foundation
-let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 let codecs = "\(root)/.build/windows/codecs"
 products.append(.executable(name: "jnl-update-check", targets: ["JNLUpdateDiagnostic"]))
 targets.append(.executableTarget(name: "JNLUpdateDiagnostic",
@@ -103,7 +103,7 @@ targets.append(
 targets.append(
     .target(
         name: "JNLWindowsImage",
-        dependencies: ["JNLCore", "JNLRender", "JNLStudio", "CJNLWindowsImage"],
+        dependencies: ["JNLCore", "JNLRender", "JNLStudio", "CJNLWindowsImage", "CJNLAVIF"],
         path: "Sources/JNLWindowsImage"
     )
 )
@@ -188,6 +188,7 @@ var commandTests: [Target.Dependency] = ["JNLCommandLine", "JNLCore", "JNLStudio
 var commandResources: [Resource] = [.embedInCode("../../VERSION"), .embedInCode("command.json")]
 var commandExcludes: [String] = []
 #if os(macOS)
+commandDependencies.append("CJNLAVIF")
 // Compile the very same adapter, pipeline and kernels as JNLApp (relative
 // source links, as in JNLStudioCLI). No application entry point or library.
 commandResources.append(.embedInCode("Mac/JNLKernels.metallib"))
@@ -205,6 +206,24 @@ targets.append(.testTarget(name: "JNLCommandLineTests", dependencies: commandTes
 var studioCLI: [Target.Dependency] = ["JNLCore", "JNLStudio", "JNLStudioBridge", "JNLRender"]
 #if os(Windows)
 studioCLI += ["JNLWindowsImage", "JNLWindowsCodecs"]
+#endif
+
+#if os(macOS) || os(Windows)
+targets.append(
+    .target(
+        name: "CJNLAVIF",
+        path: "Sources/CJNLAVIF",
+        publicHeadersPath: "include",
+        cSettings: [.unsafeFlags(["-I\(root)/Vendor/AVIF/include"])],
+        linkerSettings: {
+            #if os(macOS)
+            [.unsafeFlags(["\(root)/Vendor/AVIF/macos-arm64/libavif.a", "-Xlinker", "-dead_strip"])]
+            #else
+            [.unsafeFlags(["-Xlinker", "\(codecs)/libavif-1.2.1/libavif.lib"])]
+            #endif
+        }()
+    )
+)
 #endif
 #if os(macOS)
 targets.append(.executableTarget(name: "JNLStudioCLI", dependencies: studioCLI))
@@ -230,7 +249,7 @@ targets.append(.executableTarget(name: "JNLDevHost", dependencies: ["JNLStudioBr
 // TIFF directory writers used after WIC has compressed the pixels.
 targets.append(.target(name: "WindowsImageTags", dependencies: ["JNLCore", "JNLStudio"],
                        path: "Sources/JNLWindowsImage",
-                       exclude: ["LinearDecoder.swift", "WindowsImageDecoder.swift", "WindowsImageEncoder.swift", "WindowsTextRasterizer.swift"]))
+                       exclude: ["LinearDecoder.swift", "WindowsImageDecoder.swift", "WindowsImageEncoder.swift", "AVIFEncoder.swift", "WindowsTextRasterizer.swift"]))
 targets.append(.testTarget(name: "JNLExportWriterTests",
                            dependencies: ["JNLApp", "JNLStudio", "JNLCore", "JNLRender", "JNLStudioBridge", "WindowsImageTags"]))
 targets.append(.testTarget(name: "JNLAppTests", dependencies: ["JNLApp", "JNLStudio", "JNLCore"]))
@@ -238,7 +257,7 @@ products.append(.executable(name: "JiGuangNegativeLab", targets: ["JNLApp"]))
 targets.append(
     .executableTarget(
         name: "JNLApp",
-        dependencies: ["JNLCore", "JNLStudio"],
+        dependencies: ["JNLCore", "JNLStudio", "CJNLAVIF"],
         path: "Sources/JNLApp",
         exclude: [
             "Kernels/JNLKernels.ci.metal",

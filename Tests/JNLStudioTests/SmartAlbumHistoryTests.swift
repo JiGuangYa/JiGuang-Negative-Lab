@@ -118,6 +118,7 @@ extension SmartAlbumHistoryTests {
         defer { gate.resume() }
         try await waitFor { gate.isWaiting }
         let writing = Task { @MainActor in await store.saveAlbumDraft(name: "Second") }
+        try await waitFor { library.history.canUndo }
         library.undo()
         gate.resume()
         await loading.value
