@@ -49,7 +49,7 @@ struct SlideshowVideoTests {
         let asset = library.asset
         let outDir = library.root.appendingPathComponent("video-out")
         func waitFor(_ condition: @MainActor () -> Bool) async throws {
-            let deadline = ContinuousClock.now + .seconds(5)
+            let deadline = ContinuousClock.now + .seconds(60)
             while !condition() {
                 guard ContinuousClock.now < deadline else { Issue.record("Timed out waiting for video export"); return }
                 try await Task.sleep(for: .milliseconds(10))
@@ -77,12 +77,15 @@ struct SlideshowVideoTests {
         }
         settings.title = "CancelTest"
         store.startSlideshowVideo(settings: settings, folder: outDir, ids: [asset.id])
-        try await Task.sleep(for: .milliseconds(30))
+        func files() -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: outDir.path)) ?? [] }
+        // Cancel only once the encoder has written its partial file.
+        try await waitFor { !files().isEmpty }
         store.cancelSlideshowVideo()
         gate.continuation.yield(())
         gate.continuation.finish()
-        try await Task.sleep(for: .milliseconds(80))
-        let afterCancel = try FileManager.default.contentsOfDirectory(atPath: outDir.path)
+        // A published film would stay in the folder and run into the time limit.
+        try await waitFor { files().isEmpty }
+        let afterCancel = files()
         #expect(afterCancel.isEmpty, "cancelled export must leave no final or temp file: \(afterCancel)")
 
         // 3. Reserved / dot-only titles ("..", "CON") must produce safe filenames.
