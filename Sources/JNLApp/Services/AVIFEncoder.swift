@@ -75,6 +75,7 @@ enum AVIFEncoder {
 #else
 import Foundation
 import JNLCore
+import JNLStudio
 final class AVIFEncoder {
     static func write(_ image: Any, context: Any, to destination: URL, recipe: ExportRecipe, metadata: ExportMetadata?, colorSpace: Any) throws -> Bool { throw ImagePipelineError.renderFailed }
 }
