@@ -122,6 +122,40 @@ private struct GeneralSettingsView: View {
                 Toggle(L10n.catalogueTitle("windows.settings.preset-preview", fallback: "指向预设时在照片上预览"), isOn: $presetPreview)
             }
 
+            // jnl-feature: softproof.preview
+            Section(L10n.catalogueTitle("softProof.title", fallback: "打印机与相纸软打样")) {
+                Toggle(L10n.catalogueTitle("softProof.enable", fallback: "仅在预览中启用软打样"),
+                       isOn: Binding(get: { store.softProofSettings.enabled },
+                                     set: { store.setSoftProof(enabled: $0) }))
+                    .disabled(store.softProofSettings.profileURL == nil)
+                HStack {
+                    Text(store.softProofSettings.profileURL?.lastPathComponent
+                         ?? L10n.catalogueTitle("softProof.profile.none", fallback: "尚未选择 ICC 配置"))
+                        .lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    Button(L10n.catalogueTitle("softProof.choose", fallback: "选择 ICC 配置")) {
+                        store.chooseSoftProofProfile()
+                    }
+                }
+                Picker(L10n.catalogueTitle("softProof.intent", fallback: "渲染意图"),
+                       selection: Binding(get: { store.softProofSettings.intent },
+                                          set: { store.setSoftProof(intent: $0) })) {
+                    ForEach(SoftProofIntent.allCases, id: \.self) { intent in
+                        Text(L10n.catalogueTitle(intent.titleKey, fallback: intent == .perceptual ? "感知" : intent == .relativeColorimetric ? "相对色度" : intent == .saturation ? "饱和度" : "绝对色度"))
+                            .tag(intent)
+                    }
+                }
+                Toggle(L10n.catalogueTitle("softProof.gamutWarning", fallback: "标出超出色域的区域"),
+                       isOn: Binding(get: { store.softProofSettings.gamutWarning },
+                                     set: { store.setSoftProof(gamutWarning: $0) }))
+                Text(L10n.catalogueTitle("softProof.gamutHint", fallback: "红色区域无法由所选打印机或相纸重现。"))
+                    .font(.caption).foregroundStyle(AppTheme.secondaryLabel)
+                if let error = store.softProofError {
+                    Text(L10n.catalogueTitle(error.code, fallback: "软打样配置无法使用。"))
+                        .font(.caption).foregroundStyle(.orange)
+                }
+            }
+
             Section(L10n.catalogueTitle("windows.settings.development", fallback: "去色罩")) {
                 Toggle(L10n.catalogueTitle("windows.settings.auto-balance", fallback: "自动校正整卷共有的偏色"), isOn: $balancesColour)
                 Toggle(L10n.catalogueTitle("windows.settings.auto-headroom", fallback: "不把灰蒙蒙的画面提到全白"), isOn: $keepsQuietScenes)

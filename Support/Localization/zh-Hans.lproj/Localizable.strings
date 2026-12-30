@@ -3559,3 +3559,25 @@
 "windows.export.avifDepth" = "AVIF 位深，支持 8 位或 10 位。";
 
 "export.avif" = "AVIF";
+/* C27 printer and paper soft proof */
+"softProof.title" = "打印机与相纸软打样";
+"softProof.enable" = "仅在预览中启用软打样";
+"softProof.choose" = "选择打印机或相纸 ICC 配置";
+"softProof.chooseAction" = "选择";
+"softProof.chooseHint" = "软打样只影响预览，不会改变导出文件。";
+"softProof.profile.none" = "尚未选择 ICC 配置";
+"softProof.profile.missing" = "ICC 配置已移动或无法读取";
+"softProof.intent" = "渲染意图";
+"softProof.intent.perceptual" = "感知";
+"softProof.intent.relative" = "相对色度";
+"softProof.intent.saturation" = "饱和度";
+"softProof.intent.absolute" = "绝对色度";
+"softProof.gamutWarning" = "标出超出色域的区域";
+"softProof.gamutHint" = "红色区域无法由所选打印机或相纸重现。";
+"softProof.loaded" = "已加载软打样配置：%@";
+"softProof.missing" = "请先选择打印机或相纸 ICC 配置";
+"softProof.unreadable" = "软打样 ICC 配置无法读取";
+"softProof.malformed" = "软打样 ICC 配置损坏";
+"softProof.unsupported" = "当前平台不支持软打样转换";
+"softProof.transform" = "软打样转换无法创建";
+"softProof.stalePhoto" = "原片已变化，请等待预览更新";

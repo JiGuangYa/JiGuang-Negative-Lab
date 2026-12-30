@@ -863,6 +863,11 @@ extension StudioBridge {
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
             if let id = v.recentCommand { return s.rememberCommand(id) }
+            if v.pickSoftProof == true { s.chooseSoftProofProfile() }
+            if let proof = v.softProof {
+                s.setSoftProof(enabled: proof.enabled, profilePath: proof.profilePath,
+                               intent: proof.intent, gamutWarning: proof.gamutWarning)
+            }
             if let value = v.language { d.set(value.rawValue, forKey: "JNLLanguage") }
             if let layout = v.layout { d.set(try JSONEncoder().encode(layout), forKey: Self.layoutKey) }
             if let brush = v.brush { s.healBrushRadius = brush }

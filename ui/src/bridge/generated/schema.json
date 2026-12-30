@@ -2333,6 +2333,12 @@
         },
         "notifies": {
           "type": "boolean"
+        },
+        "softProof": {
+          "$ref": "#/$defs/SoftProofPatch"
+        },
+        "pickSoftProof": {
+          "type": "boolean"
         }
       },
       "required": []
@@ -2422,6 +2428,32 @@
         "standard",
         "large",
         "larger"
+      ]
+    },
+    "SoftProofPatch": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "profilePath": {
+          "type": "string"
+        },
+        "intent": {
+          "$ref": "#/$defs/SoftProofIntent"
+        },
+        "gamutWarning": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "SoftProofIntent": {
+      "enum": [
+        0,
+        1,
+        2,
+        3
       ]
     },
     "ExportCommand": {
@@ -9748,6 +9780,9 @@
         },
         "notifies": {
           "type": "boolean"
+        },
+        "softProof": {
+          "$ref": "#/$defs/SoftProofPreferences"
         }
       },
       "required": [
@@ -9756,6 +9791,38 @@
         "previewQuality",
         "showsFilmstrip",
         "showHistogram"
+      ]
+    },
+    "SoftProofPreferences": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "profilePath": {
+          "type": "string"
+        },
+        "profileName": {
+          "type": "string"
+        },
+        "intent": {
+          "$ref": "#/$defs/SoftProofIntent"
+        },
+        "gamutWarning": {
+          "type": "boolean"
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "enabled",
+        "intent",
+        "gamutWarning",
+        "available"
       ]
     },
     "DevelopmentPreset": {

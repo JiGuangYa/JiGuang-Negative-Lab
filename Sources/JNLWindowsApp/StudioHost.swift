@@ -155,7 +155,7 @@ final class WindowsStudio {
                     if let updateHost { updateHost.installOnQuit(controller) } else { controller.installReadyUpdateOnQuit() }
                 },
                 makeEngine: { PortableEngine(decoder: WindowsScanDecoder(), encoder: WindowsScanExporter(version: version),
-                                             text: WindowsTextRasterizer()) },
+                                              text: WindowsTextRasterizer(), softProofAdapter: LittleCMSSoftProofAdapter()) },
                 post: { data in
                     window.submit { _ in try check(jnl_post(String(decoding: data, as: UTF8.self).wide), "Studio message") }
                 }, pixels: { request, raster in

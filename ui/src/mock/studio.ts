@@ -2790,10 +2790,38 @@ export function mock(q: URLSearchParams): Transport {
         if (c.values.foldedSections) globalThis.sessionStorage?.setItem('jnl.mock.folded', JSON.stringify(c.values.foldedSections))
         if (c.values.photoScope) globalThis.sessionStorage?.setItem('jnl.mock.scope', JSON.stringify(c.values.photoScope))
         if (c.values.layout) globalThis.sessionStorage?.setItem(layoutKey, JSON.stringify(c.values.layout))
-        const { cropGuide = s.cropGuide, recentCommand, ...values } = c.values
+        const { cropGuide = s.cropGuide, recentCommand, softProof, pickSoftProof, ...values } = c.values
         if (recentCommand) {
           recentCommands = [recentCommand, ...recentCommands.filter((x) => x !== recentCommand)].slice(0, 20)
           return
+        }
+        if (pickSoftProof) {
+          return patch({ preferences: {
+            ...s.preferences,
+            softProof: {
+              enabled: true,
+              profilePath: 'D:/Profiles/JNL-Synthetic.icc',
+              profileName: 'JNL-Synthetic.icc',
+              intent: 1,
+              gamutWarning: false,
+              available: !q.has('softproof-missing'),
+            },
+          } })
+        }
+        if (softProof) {
+          const current = s.preferences.softProof
+          return patch({ cropGuide, preferences: {
+            ...s.preferences,
+            ...values,
+            softProof: {
+              enabled: softProof.enabled ?? current?.enabled ?? false,
+              intent: softProof.intent ?? current?.intent ?? 1,
+              gamutWarning: softProof.gamutWarning ?? current?.gamutWarning ?? false,
+              profilePath: current?.profilePath,
+              profileName: current?.profileName,
+              available: current?.available ?? false,
+            },
+          } })
         }
         return patch({ cropGuide, preferences: { ...s.preferences, ...values } })
       }
@@ -4311,6 +4339,12 @@ export function mock(q: URLSearchParams): Transport {
       request,
       key,
       ...payload(asset, r),
+      softProof: request.purpose === 'preview' && state.preferences.softProof ? {
+        enabled: state.preferences.softProof.enabled,
+        intent: state.preferences.softProof.intent,
+        gamutWarning: state.preferences.softProof.gamutWarning,
+        available: state.preferences.softProof.available,
+      } : undefined,
       proof: request.proofToken && { recipe: proofRecipe, crop: state.exportProof?.info?.crop },
       map: request.printMap && mapText(asset, r, state.printMapSettings.seconds),
       card: request.recipe === 'card' && state.recipe && {
@@ -4418,6 +4452,7 @@ export function mock(q: URLSearchParams): Transport {
                 preset: ['Warm Print'],
                 savePreset: ['Preset.json'],
                 cube: ['Amber 85'],
+                softProof: ['D:/Profiles/JNL-Synthetic.icc'],
               } as Record<string, string[]>
             )[(params as { kind: string }).kind]
             break

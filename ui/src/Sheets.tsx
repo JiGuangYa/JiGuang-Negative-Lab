@@ -1008,6 +1008,42 @@ function Settings() {
             options={['standard', 'high', 'maximum'] as const}
             change={(previewQuality) => set({ previewQuality })}
           />
+          {/* jnl-feature: softproof.preview */}
+          {(() => {
+            const proof = p.softProof,
+              intent = proof?.intent ?? 1
+            return (
+              <section data-feature="softproof.preview" aria-label={t('softProof.title')} className="stack">
+                <strong>{t('softProof.title')}</strong>
+                <div className="row">
+                  <Check
+                    label={t('softProof.enable')}
+                    value={proof?.enabled === true}
+                    disabled={!proof?.available}
+                    title={!proof?.available ? t('softProof.profile.missing') : undefined}
+                    change={(enabled) => void command({ type: 'preferences', values: { softProof: { enabled, intent, gamutWarning: proof?.gamutWarning ?? false } } })}
+                  />
+                  <B  label={t('softProof.choose')} onClick={() => void command({ type: 'preferences', values: { pickSoftProof: true } })} />
+                </div>
+                <small>{proof?.profileName ?? t('softProof.profile.none')}</small>
+                <Pick
+                  label={t('softProof.intent')}
+                  value={String(intent)}
+                  options={['0', '1', '2', '3']}
+                  format={(value) => t('softProof.intent.' + ({ '0': 'perceptual', '1': 'relative', '2': 'saturation', '3': 'absolute' }[value] ?? 'relative'))}
+                  change={(value) => void command({ type: 'preferences', values: { softProof: { enabled: proof?.enabled ?? false, intent: Number(value) as 0 | 1 | 2 | 3, gamutWarning: proof?.gamutWarning ?? false } } })}
+                />
+                <Check
+                  label={t('softProof.gamutWarning')}
+                  value={proof?.gamutWarning === true}
+                  disabled={!proof?.available}
+                  change={(gamutWarning) => void command({ type: 'preferences', values: { softProof: { enabled: proof?.enabled ?? false, intent, gamutWarning } } })}
+                />
+                <small>{t('softProof.gamutHint')}</small>
+                {proof?.error && <small role="status" className="warn">{t(proof.error)}</small>}
+              </section>
+            )
+          })()}
           <Check
             data-feature="settings.strip"
             value={p.showsFilmstrip}

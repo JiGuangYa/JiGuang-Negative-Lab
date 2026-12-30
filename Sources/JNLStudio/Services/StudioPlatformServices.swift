@@ -30,7 +30,7 @@ package struct StudioPrompt {
 
 package enum StudioPanel {
     case safetyFolder(String, URL?)
-    case importPhotos, relink(String), exportFolder(URL?), watchedFolder(URL?), importLooks, importPresets, exportPreset(String), flatField
+    case importPhotos, relink(String), exportFolder(URL?), watchedFolder(URL?), importLooks, importPresets, exportPreset(String), flatField, softProofProfile
     case importTemplates, exportTemplate(String)
     case contactSheet(String), recipeCard(String), importRecipe
     case lightReport(String)

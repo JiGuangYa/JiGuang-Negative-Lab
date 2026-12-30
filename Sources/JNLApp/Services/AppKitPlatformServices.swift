@@ -207,6 +207,17 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canChooseFiles = true
             panel.allowsMultipleSelection = true
             return panel.runModal() == .OK ? panel.urls : []
+        case .softProofProfile:
+            let panel = NSOpenPanel()
+            panel.title = L10n.catalogueTitle("softProof.choose", fallback: "选择打印机或相纸 ICC 配置")
+            panel.prompt = L10n.catalogueTitle("softProof.chooseAction", fallback: "选择")
+            panel.message = L10n.catalogueTitle("softProof.chooseHint", fallback: "软打样只影响预览，不会改变导出文件。")
+            panel.allowedContentTypes = [UTType(filenameExtension: "icc") ?? .data,
+                                         UTType(filenameExtension: "icm") ?? .data]
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            panel.allowsMultipleSelection = false
+            return panel.runModal() == .OK ? panel.urls : []
         case .importPresets, .importTemplates:
             let panel = NSOpenPanel()
             if case .importTemplates = request {

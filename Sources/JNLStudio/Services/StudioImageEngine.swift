@@ -17,6 +17,14 @@ package final class StudioImage: Sendable {
     }
 }
 
+/// Platform CMM hook used by the portable bridge engine. Windows supplies a
+/// Little CMS adapter; macOS supplies the ColorSync implementation on its
+/// native image engine.
+package protocol StudioSoftProofAdapter: Sendable {
+    func render(_ image: StudioImage, profile: Data, intent: SoftProofIntent,
+                gamutWarning: Bool) throws -> StudioImage
+}
+
 /// The shared import and relink algorithms require just these two operations.
 package protocol StudioSourceReader: Sendable {
     func metadata(for url: URL) async -> ImageMetadata
@@ -36,6 +44,12 @@ package protocol StudioPrinter: Sendable {
 }
 
 package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
+    /// Applies an ICC printer/paper soft proof to a completed preview. The
+    /// adapter owns the platform CMM, and this operation is never used by
+    /// thumbnails, exports or print payloads.
+    func softProof(
+        _ image: StudioImage, profile: Data, intent: SoftProofIntent, gamutWarning: Bool
+    ) throws -> StudioImage
     /// Reads the film edge around the frame of a scan, in full resolution.
     func measureFilmEdgeSource(
         for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
@@ -179,6 +193,12 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
 }
 
 package extension StudioImageEngine {
+    func softProof(
+        _ image: StudioImage, profile: Data, intent: SoftProofIntent, gamutWarning: Bool
+    ) throws -> StudioImage {
+        throw SoftProofError.unsupportedAdapter
+    }
+
     /// Runs one of the calls that make a finished picture with the film edge
     /// that belongs around it. All others show the photo on its own.
     func mounting<Value>(

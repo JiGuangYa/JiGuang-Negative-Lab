@@ -621,3 +621,5 @@
 "存储当前" = "Save";
 "片边" = "Film Edge";
 "本卷片边" = "Roll Film Edge";
+"无法读取软打样配置" = "The soft-proof profile cannot be read";
+"软打样 ICC 配置损坏（%@）" = "The soft-proof ICC profile is malformed (%@)";

@@ -3559,3 +3559,25 @@
 "windows.export.avifDepth" = "AVIF depth, with 8-bit and 10-bit output.";
 
 "export.avif" = "AVIF";
+/* C27 printer and paper soft proof */
+"softProof.title" = "Printer and paper soft proof";
+"softProof.enable" = "Enable soft proof for the preview only";
+"softProof.choose" = "Choose a printer or paper ICC profile";
+"softProof.chooseAction" = "Choose";
+"softProof.chooseHint" = "Soft proofing changes the preview only. Exports are unchanged.";
+"softProof.profile.none" = "No ICC profile selected";
+"softProof.profile.missing" = "The ICC profile was moved or cannot be read";
+"softProof.intent" = "Rendering intent";
+"softProof.intent.perceptual" = "Perceptual";
+"softProof.intent.relative" = "Relative colorimetric";
+"softProof.intent.saturation" = "Saturation";
+"softProof.intent.absolute" = "Absolute colorimetric";
+"softProof.gamutWarning" = "Mark out-of-gamut areas";
+"softProof.gamutHint" = "Red areas cannot be reproduced by the selected printer or paper.";
+"softProof.loaded" = "Soft-proof profile loaded: %@";
+"softProof.missing" = "Choose a printer or paper ICC profile first";
+"softProof.unreadable" = "The soft-proof ICC profile cannot be read";
+"softProof.malformed" = "The soft-proof ICC profile is malformed";
+"softProof.unsupported" = "Soft-proof conversion is unavailable on this platform";
+"softProof.transform" = "The soft-proof transform could not be created";
+"softProof.stalePhoto" = "The source photo changed. Wait for the preview to update.";

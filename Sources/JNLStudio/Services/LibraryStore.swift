@@ -506,6 +506,19 @@ package final class LibraryStore {
     }
     /// Red and blue warnings over the parts of the preview at white or black.
     package var showsClippingOverlay = false
+    /// Opt-in printer/paper proof for the visible preview only. This is a
+    /// user preference and never enters a photo, recipe or export request.
+    package var softProofSettings: SoftProofSettings {
+        didSet {
+            guard softProofSettings != oldValue else { return }
+            if let data = try? JSONEncoder().encode(softProofSettings) {
+                platform.defaults.set(data, forKey: Self.softProofDefaultsKey)
+            }
+            softProofError = nil
+            if selectedAsset != nil { Task { await renderSelectedPreview() } }
+        }
+    }
+    @ObservationIgnored package var softProofError: SoftProofError?
     /// See `LibraryStore+CastView.swift`. Never saved.
     package var showsCastView = false
     @ObservationIgnored var castHold: CastHold?
@@ -1002,6 +1015,7 @@ package final class LibraryStore {
     package static let exportFolderDefaultsKey = "JNLExportFolder"
     package static let pasteGroupsDefaultsKey = "JNLPasteGroups"
     package static let cropGuideDefaultsKey = "JNLCropGuide"
+    package static let softProofDefaultsKey = "JNLSoftProofSettings"
 
     @ObservationIgnored package var onStartupProgress: ((StartupProgress) -> Void)?
 
@@ -1059,6 +1073,7 @@ package final class LibraryStore {
         exportPipeline = makeEngine()
         detailPipeline = makeEngine()
         storage = platform.storage
+        let defaults = platform.defaults
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
@@ -1074,8 +1089,13 @@ package final class LibraryStore {
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         secondDisplaySettings = Self.storedSecondDisplaySettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
+        if let data = defaults.data(forKey: Self.softProofDefaultsKey),
+           let saved = try? JSONDecoder().decode(SoftProofSettings.self, from: data) {
+            softProofSettings = saved
+        } else {
+            softProofSettings = SoftProofSettings()
+        }
         libraryWriter = LibraryWriter(url: storage.library)
-        let defaults = platform.defaults
         filmKinds = Self.filmKinds(in: defaults)
         places = Self.storedPlaces(defaults)
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
@@ -2696,6 +2716,22 @@ package final class LibraryStore {
                         maxDimension: previewDimension, forceAnalysis: false)
                 }
             }
+            // Soft proofing is a presentation transform on the finished
+            // preview. Keep the developed pixels, thumbnails and export
+            // queue untouched, and leave the normal preview visible when a
+            // profile is moved or malformed.
+            if !renderedAsOriginal, softProofSettings.enabled {
+                do {
+                    frame.image = try softProof(frame.image, for: asset)
+                    softProofError = nil
+                } catch let error as SoftProofError {
+                    softProofError = error
+                } catch {
+                    softProofError = .transformUnavailable
+                }
+            } else {
+                softProofError = nil
+            }
             PreviewTrace.record("rendered \(generation)")
             #if JNL_STORE_DIAGNOSTICS
             await beforePreviewCommit?()
@@ -3782,7 +3818,16 @@ package extension LibraryStore {
                 )
                 guard !Task.isCancelled, generation == detailPreviewGeneration,
                       acceptsDetail(input, source: base.sourceIdentity) else { return }
-                detailPreviewImage = base.image
+                if !input.original, softProofSettings.enabled,
+                   let url = softProofSettings.profileURL,
+                   let profile = try? SoftProofProfile.read(url) {
+                    detailPreviewImage = try detailPipeline.softProof(
+                        base.image, profile: profile, intent: softProofSettings.intent,
+                        gamutWarning: softProofSettings.gamutWarning
+                    )
+                } else {
+                    detailPreviewImage = base.image
+                }
             } catch {
                 // The regular preview stays visible; nothing to report.
             }

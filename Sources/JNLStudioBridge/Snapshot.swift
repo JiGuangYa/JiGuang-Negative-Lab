@@ -206,7 +206,8 @@ extension StudioBridge {
             exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright,
             dragOut: s.dragOutFormat == .share ? nil : s.dragOutFormat,
             textSize: InterfaceTextSize.current(in: defaults) == .standard ? nil : .current(in: defaults),
-            editor: s.externalEditorName, notifies: s.notifiesWhenFinished ? nil : false)
+            editor: s.externalEditorName, notifies: s.notifiesWhenFinished ? nil : false,
+            softProof: s.softProofPreferences())
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let picture = s.pictureMap(whole: false)

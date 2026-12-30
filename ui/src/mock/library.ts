@@ -227,6 +227,16 @@ export function makeLibrary(q: URLSearchParams): StudioState {
       presetPreview: true,
       balancesColour: true,
       keepsQuietScenes: true,
+      ...(q.has('softproof') && {
+        softProof: {
+          enabled: q.get('softproof') !== 'off',
+          profilePath: 'D:/Profiles/JNL-Synthetic.icc',
+          profileName: 'JNL-Synthetic.icc',
+          intent: 1 as const,
+          gamutWarning: q.has('softproof-gamut'),
+          available: !q.has('softproof-missing'),
+        },
+      }),
       foldedSections: JSON.parse(globalThis.sessionStorage?.getItem('jnl.mock.folded') ?? '[]'),
       photoScope: JSON.parse(globalThis.sessionStorage?.getItem('jnl.mock.scope') ?? '"histogram"'),
       layout: JSON.parse(globalThis.sessionStorage?.getItem(layoutKey) ?? 'null') ?? undefined,
