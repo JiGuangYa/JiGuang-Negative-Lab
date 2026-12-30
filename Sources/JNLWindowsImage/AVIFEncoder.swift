@@ -12,21 +12,14 @@ package enum AVIFEncoder {
         _ input: RenderRequest, to url: URL, recipe: ExportRecipe, metadata: ExportMetadata?, version: String?
     ) throws -> Bool {
         let bits = recipe.resolvedAVIFBitDepth
+        let expectedDepth: ExportBitDepth = bits == 10 ? .sixteen : .eight
         var request = input
-        // The portable renderer has an 8/16-bit surface contract. AVIF's 10-bit
-        // profile quantizes the 16-bit surface in the native codec wrapper.
-        if bits == 10 {
-            var renderRecipe = recipe
-            renderRecipe.bitDepth = .sixteen
-            request.target = .export(renderRecipe)
-        } else {
-            request.target = .export(recipe)
-        }
+        request.target = .export(recipe)
         var width = 0, height = 0
         var pixels = Data()
         let info = try Renderer.streamExport(request, tileRows: 64) { first, tile in
             try Task.checkCancellation()
-            guard first == height, tile.width > 0, tile.height > 0 else {
+            guard first == height, tile.width > 0, tile.height > 0, tile.bitDepth == expectedDepth else {
                 throw RenderError.invalidImage
             }
             if first == 0 {

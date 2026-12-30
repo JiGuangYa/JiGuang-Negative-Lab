@@ -1,10 +1,16 @@
 import Foundation
 import JNLCore
 
+extension ExportRecipe {
+    var renderBitDepth: ExportBitDepth {
+        resolvedAVIFBitDepth == 10 ? .sixteen : bitDepth
+    }
+}
+
 extension FrameArtwork {
     /// Part of the sheet, without the picture.
     func pixels(_ x: Int, _ y: Int, _ width: Int, _ height: Int, _ recipe: ExportRecipe) throws -> RenderedPixels {
-        try pixels(x, y, width, height, recipe.colorSpace, recipe.bitDepth)
+        try pixels(x, y, width, height, recipe.colorSpace, recipe.renderBitDepth)
     }
 
     func pixels(

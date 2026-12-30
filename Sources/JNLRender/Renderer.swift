@@ -328,7 +328,7 @@ struct Pipeline: Sendable {
         let pictureHeight = plan.height
         let w = outputWidth
         let space = plan.recipe?.colorSpace ?? .displayP3
-        let depth = plan.recipe?.bitDepth ?? .eight
+        let depth = plan.recipe?.renderBitDepth ?? .eight
         let sharpener = plan.recipe?.sharpening.map(Sharpener.init)
         guard rows > 0 else { throw RenderError.invalidRegion }
         for first in stride(from: 0, to: outputHeight, by: rows) {
@@ -438,7 +438,7 @@ extension Renderer {
         let pipeline = try Pipeline(request)
         let plan = pipeline.plan
         var data = Data()
-        let depth = plan.recipe?.bitDepth ?? .eight
+        let depth = plan.recipe?.renderBitDepth ?? .eight
         let width = pipeline.artwork?.layout.width ?? pipeline.mount?.canvas.width ?? plan.width
         let height = pipeline.artwork?.layout.height ?? pipeline.mount?.canvas.height ?? plan.height
         data.reserveCapacity(width * height * (depth.rawValue / 2))
