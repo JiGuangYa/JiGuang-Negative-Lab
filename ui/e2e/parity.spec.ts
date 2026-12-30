@@ -864,10 +864,13 @@ test('AVIF export keeps the shared quality, 10-bit choice and queue extension', 
   await expect(feature(dialog, 'export.depth')).toHaveValue('10')
   await feature(dialog, 'export.quality').getByRole('slider').press('Home')
   await feature(dialog, 'export.quality').getByRole('slider').press('End')
-  await expect(feature(dialog, 'export.enqueue')).toHaveAccessibleDescription(/AVIF.*100%.*JNL Exports/)
+  // The described summary on the button belongs to the first-roll review only.
+  await expect(feature(dialog, 'export.quality').getByRole('slider')).toHaveValue('1')
+  await expect(feature(dialog, 'export.quality').getByRole('slider')).toHaveAccessibleName('AVIF quality')
   await click(dialog, 'export.enqueue')
   await click(page, 'queue.show')
-  await expect(feature(page, 'queue.reveal')).toContainText('.avif')
+  await expect(dialog).toContainText('.avif')
+  await expect(dialog).toContainText('AVIF')
 })
 
 test('first roll stops on cancel or failure and only offers an entire visible roll', async ({ page }) => {

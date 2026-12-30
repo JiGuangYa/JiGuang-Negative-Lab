@@ -378,6 +378,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         <fieldset disabled={flat} title={reason} style={{ display: 'contents' }}>
           <Slider
             data-feature="export.quality"
+            label={draft.format === 'avif' ? t('export.avifQuality') : undefined}
             value={draft.jpegQuality}
             reset={recipe.jpegQuality}
             range={ranges.quality}
@@ -1015,7 +1016,7 @@ function Settings() {
             return (
               <section data-feature="softproof.preview" aria-label={t('softProof.title')} className="stack">
                 <strong>{t('softProof.title')}</strong>
-                <div className="row">
+                <div className="row" style={{ flexWrap: 'wrap' }}>
                   <Check
                     label={t('softProof.enable')}
                     value={proof?.enabled === true}
