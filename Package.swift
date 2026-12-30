@@ -82,7 +82,7 @@ targets.append(
         path: "Sources/CJNLWindowsImage",
         publicHeadersPath: "include",
         cSettings: [.unsafeFlags(["-I\(codecs)/LibRaw-0.22.3", "-I\(codecs)/Little-CMS-lcms2.18/include"])],
-        cxxSettings: [.unsafeFlags(["-fexceptions", "-fcxx-exceptions"])],
+        cxxSettings: [.unsafeFlags(["-fexceptions", "-fcxx-exceptions", "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"])],
         linkerSettings: [
             .linkedLibrary("gdi32"),
             .linkedLibrary("ole32"),

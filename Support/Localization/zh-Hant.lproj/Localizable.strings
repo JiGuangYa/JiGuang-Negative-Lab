@@ -3582,3 +3582,5 @@
 "softProof.unsupported" = "目前平台不支援軟打樣轉換";
 "softProof.transform" = "無法建立軟打樣轉換";
 "softProof.stalePhoto" = "原片已變更，請等待預覽更新";
+
+"softproof.preview" = "啟用軟打樣時更新預覽";

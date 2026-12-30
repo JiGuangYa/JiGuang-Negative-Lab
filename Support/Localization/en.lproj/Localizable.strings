@@ -3581,3 +3581,5 @@
 "softProof.unsupported" = "Soft-proof conversion is unavailable on this platform";
 "softProof.transform" = "The soft-proof transform could not be created";
 "softProof.stalePhoto" = "The source photo changed. Wait for the preview to update.";
+
+"softproof.preview" = "Preview updates while soft proof is enabled";

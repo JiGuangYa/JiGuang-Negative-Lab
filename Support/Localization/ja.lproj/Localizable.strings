@@ -3582,3 +3582,5 @@
 "softProof.unsupported" = "このプラットフォームではソフトプルーフ変換を利用できません";
 "softProof.transform" = "ソフトプルーフ変換を作成できません";
 "softProof.stalePhoto" = "原稿写真が変更されました。プレビューの更新を待ってください";
+
+"softproof.preview" = "ソフトプルーフ有効時にプレビューを更新";

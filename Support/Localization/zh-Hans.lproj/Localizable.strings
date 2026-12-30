@@ -3581,3 +3581,5 @@
 "softProof.unsupported" = "当前平台不支持软打样转换";
 "softProof.transform" = "软打样转换无法创建";
 "softProof.stalePhoto" = "原片已变化，请等待预览更新";
+
+"softproof.preview" = "软打样启用时更新预览";
