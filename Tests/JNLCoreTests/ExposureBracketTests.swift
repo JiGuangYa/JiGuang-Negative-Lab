@@ -59,6 +59,40 @@ struct ExposureBracketTests {
         #expect(!FileManager.default.fileExists(atPath: file.path))
     }
 
+    @Test("zero-shift merge preserves the final row and column")
+    func boundaryPixelsArePreserved() throws {
+        let w = 160, h = 128
+        let truth = synthetic(width: w, height: h)
+        let dark = scale(truth, 0.25)
+        let a = try ExposureBracketShot(width: w, height: h, values: dark)
+        let b = try ExposureBracketShot(width: w, height: h, values: truth)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-bracket-edge-\(UUID().uuidString).tif")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let result = try ExposureBracketNegative.write([a, b], to: file)
+        #expect(result.registration.width == w && result.registration.height == h)
+        let pixels = try readRGB16(file, width: w, height: h)
+        let factor = Float(result.scale * 65535)
+        for y in [0, h / 2, h - 1] {
+            let at = (y * w + (w - 1)) * 3
+            let expected = UInt16((dark[at] * factor).rounded())
+            #expect(abs(Int(pixels[at]) - Int(expected)) <= 200, "right edge y=\(y) got \(pixels[at]) expected \(expected)")
+        }
+        for x in [0, w / 2, w - 1] {
+            let at = ((h - 1) * w + x) * 3
+            let expected = UInt16((dark[at] * factor).rounded())
+            #expect(abs(Int(pixels[at]) - Int(expected)) <= 200, "bottom edge x=\(x) got \(pixels[at]) expected \(expected)")
+        }
+    }
+
+    private func readRGB16(_ file: URL, width: Int, height: Int) throws -> [UInt16] {
+        let data = try Data(contentsOf: file)
+        try #require(data.count >= 8 + width * height * 6)
+        return (0..<(width * height * 3)).map { i in
+            let p = 8 + i * 2
+            return UInt16(data[p]) | (UInt16(data[p + 1]) << 8)
+        }
+    }
+
     private func synthetic(width: Int, height: Int) -> [Float] {
         var values = [Float](repeating: 0, count: width * height * 3)
         for y in 0..<height {

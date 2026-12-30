@@ -65,7 +65,7 @@ public final class ExposureBracketShot: Sendable {
     }
 
     func sampled(x: Double, y: Double) -> SIMD3<Float>? {
-        guard x >= 0, y >= 0, x < Double(width - 1), y < Double(height - 1) else { return nil }
+        guard x >= 0, y >= 0, x <= Double(width - 1), y <= Double(height - 1) else { return nil }
         let i = min(width - 2, max(0, Int(x))), j = min(height - 2, max(0, Int(y)))
         let dx = Float(x - Double(i)), dy = Float(y - Double(j))
         return read { p in
