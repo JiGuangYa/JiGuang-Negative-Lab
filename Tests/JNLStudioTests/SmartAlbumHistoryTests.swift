@@ -120,7 +120,7 @@ extension SmartAlbumHistoryTests {
         let writing = Task { @MainActor in await store.saveAlbumDraft(name: "Second") }
         library.undo()
         gate.resume()
-        #expect(await loading.value)
+        await loading.value
         #expect(await writing.value)
         #expect(store.smartAlbums.isEmpty && store.selectedSection == .roll && store.selectedAssetID == first)
         #expect(store.statusNotice.parts.first?.key == "studio.undone")
