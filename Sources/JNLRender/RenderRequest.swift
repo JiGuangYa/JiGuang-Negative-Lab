@@ -115,6 +115,13 @@ public struct RenderRequest: Sendable {
 /// Display RGBA is premultiplied. Export pixels are opaque. Rows start at the top. UInt16 channels are little endian.
 /// The JPEG adapter drops opaque alpha before compression.
 public struct RenderedPixels: Sendable {
+    public init(width: Int, height: Int, colorSpace: ExportColorSpace, bitDepth: ExportBitDepth, data: Data) {
+        self.width = width
+        self.height = height
+        self.colorSpace = colorSpace
+        self.bitDepth = bitDepth
+        self.data = data
+    }
     public let width: Int
     public let height: Int
     public let colorSpace: ExportColorSpace
