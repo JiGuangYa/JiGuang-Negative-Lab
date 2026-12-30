@@ -14,6 +14,12 @@ struct SoftProofTests {
         try SoftProofProfile.validate(profile())
     }
 
+    @Test func legalV2ProfileMayHaveZeroIDAndNoChad() throws {
+        var bytes = [UInt8](profile(withChad: false))
+        bytes[84..<100] = repeatElement(0, count: 16)
+        try SoftProofProfile.validate(Data(bytes))
+    }
+
     @Test func malformedOrMissingTagsAreRejected() {
         var bytes = [UInt8](profile())
         bytes[12] = UInt8(ascii: "m")
@@ -28,8 +34,8 @@ struct SoftProofTests {
         #expect(throws: SoftProofError.self) { try SoftProofProfile.read(url) }
     }
 
-    private func profile() -> Data {
-        let names = ["desc", "cprt", "wtpt", "chad", "A2B0", "A2B1", "A2B2", "B2A0", "B2A1", "B2A2", "gamt"]
+    private func profile(withChad: Bool = true) -> Data {
+        let names = ["desc", "cprt", "wtpt"] + (withChad ? ["chad"] : []) + ["A2B0", "A2B1", "A2B2", "B2A0", "B2A1", "B2A2", "gamt"]
         var bytes = [UInt8](repeating: 0, count: 128)
         func write(_ offset: Int, _ text: String) {
             bytes.replaceSubrange(offset..<(offset + text.utf8.count), with: text.utf8)

@@ -76,14 +76,24 @@ int32_t jnl_avif_encode_rgba(
     for (size_t i = 0; i < samples; ++i) {
         const uint8_t *source = rgba + i * 4 * bytes_per_sample;
         if (grayscale) {
+            uint16_t luminance;
+            if (bits == 10) {
+                const uint16_t red = (uint16_t)(source[0] | ((uint16_t)source[1] << 8));
+                const uint16_t green = (uint16_t)(source[2] | ((uint16_t)source[3] << 8));
+                const uint16_t blue = (uint16_t)(source[4] | ((uint16_t)source[5] << 8));
+                const uint32_t r10 = ((uint32_t)red * 1023u + 32767u) / 65535u;
+                const uint32_t g10 = ((uint32_t)green * 1023u + 32767u) / 65535u;
+                const uint32_t b10 = ((uint32_t)blue * 1023u + 32767u) / 65535u;
+                luminance = (uint16_t)((54u * r10 + 183u * g10 + 19u * b10 + 128u) / 256u);
+            } else {
+                luminance = (uint16_t)((54u * source[0] + 183u * source[1] + 19u * source[2] + 128u) / 256u);
+            }
             for (int c = 0; c < 3; ++c) {
                 uint8_t *target = rgb_pixels + i * 3 * bytes_per_sample + c * bytes_per_sample;
                 if (bits == 10) {
-                    const uint16_t value = (uint16_t)(source[0] | ((uint16_t)source[1] << 8));
-                    const uint16_t sample = (uint16_t)(((uint32_t)value * 1023u + 32767u) / 65535u);
-                    memcpy(target, &sample, sizeof(sample));
+                    memcpy(target, &luminance, sizeof(luminance));
                 } else {
-                    memcpy(target, source, bytes_per_sample);
+                    *target = (uint8_t)luminance;
                 }
             }
         } else {

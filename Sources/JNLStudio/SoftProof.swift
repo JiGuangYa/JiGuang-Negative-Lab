@@ -98,7 +98,7 @@ package extension SoftProofError {
 /// v2 header and tag-directory layout instead of relying on one CMM's parser.
 package enum SoftProofProfile {
     private static let requiredTags: Set<Data> = [
-        Data("desc".utf8), Data("cprt".utf8), Data("wtpt".utf8), Data("chad".utf8),
+        Data("desc".utf8), Data("cprt".utf8), Data("wtpt".utf8),
         Data("A2B0".utf8), Data("A2B1".utf8), Data("A2B2".utf8),
         Data("B2A0".utf8), Data("B2A1".utf8), Data("B2A2".utf8), Data("gamt".utf8)
     ]
@@ -121,9 +121,6 @@ package enum SoftProofProfile {
         }
         guard Int(u32(0)) == data.count, bytes[36..<40].elementsEqual(Data("acsp".utf8)) else {
             throw SoftProofError.malformedProfile("size")
-        }
-        guard bytes[84..<100].contains(where: { $0 != 0 }) else {
-            throw SoftProofError.malformedProfile("profile-id")
         }
         guard bytes[12..<16].elementsEqual(Data("prtr".utf8)) else {
             throw SoftProofError.malformedProfile("class")
