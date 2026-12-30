@@ -406,7 +406,8 @@ package extension LibraryStore {
             return values + [row.filename]
         }
         do {
-            try Data(FrameLog.table(titles: titles, rows: table).utf8).write(to: url, options: .atomic)
+            let options: Data.WritingOptions = FileManager.default.fileExists(atPath: url.path) ? .atomic : .withoutOverwriting
+            try Data(FrameLog.table(titles: titles, rows: table).utf8).write(to: url, options: options)
             report(StudioMessage("record.exported", "已导出 %@", url.lastPathComponent))
         } catch {
             report(StudioMessage("record.exportFailed", "无法写入表格：") + .failure(error), isWarning: true)
