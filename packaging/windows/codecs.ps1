@@ -101,6 +101,13 @@ lib /nologo /out:lcms2.lib *.obj || exit /b 1
     if (!$perlCommand) { throw 'Perl is required for libaom. Install Git for Windows or put perl.exe on PATH.' }
     $nasmCommand = Get-Command nasm.exe -ErrorAction SilentlyContinue
     if (!$nasmCommand) { throw 'NASM is required for libaom. Install NASM and put nasm.exe on PATH.' }
+    $cache = Join-Path $avifBuild 'CMakeCache.txt'
+    if (Test-Path $cache) {
+        $cachedGenerator = (Select-String -Path $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=' | Select-Object -First 1).Line
+        if ($cachedGenerator -and $cachedGenerator -notlike "*$generator*") {
+            Remove-Item -LiteralPath $avifBuild -Recurse -Force
+        }
+    }
     cmake.exe -S "$out/libavif-1.2.1" -B $avifBuild -G $generator -A x64 `
         -DPERL_EXECUTABLE=${perlCommand.Source} -DCMAKE_ASM_NASM_COMPILER=${nasmCommand.Source} `
         -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DAVIF_BUILD_APPS=OFF `
