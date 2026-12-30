@@ -51,6 +51,7 @@ struct ExportEncodingPickers: View {
 
     var body: some View {
         // jnl-feature: export.format
+        // jnl-feature: export.avif
         Picker("格式", selection: Binding(
             get: { recipe.format },
             set: { recipe.format = $0; recipe.applyFormatConstraints() }
@@ -63,8 +64,24 @@ struct ExportEncodingPickers: View {
         }
         .pickerStyle(.segmented)
         // jnl-feature: export.depth
-        Picker("位深", selection: $recipe.bitDepth) {
-            ForEach(StudioOptions.bitDepths) { Text($0.title).tag($0) }
+        Picker("位深", selection: Binding(
+            get: { recipe.format == .avif ? ExportBitDepth(rawValue: recipe.resolvedAVIFBitDepth) ?? .eight : recipe.bitDepth },
+            set: { value in
+                if recipe.format == .avif {
+                    recipe.avifBitDepth = value.rawValue == 10 ? 10 : nil
+                    recipe.bitDepth = .eight
+                } else {
+                    recipe.bitDepth = value
+                }
+            }
+        )) {
+            if recipe.format == .avif {
+                ForEach(StudioOptions.avifBitDepths, id: \.self) { depth in
+                    Text("\(depth)-bit").tag(ExportBitDepth(rawValue: depth) ?? .eight)
+                }
+            } else {
+                ForEach(StudioOptions.bitDepths) { Text($0.title).tag($0) }
+            }
         }
         .disabled(!recipe.allowsDepthSelection)
         // jnl-feature: export.colorspace
@@ -121,8 +138,10 @@ struct ExportSetupView: View {
                     ExportEncodingPickers(recipe: encoding)
                         .disabled(flat)
 
-                    if store.exportRecipe.usesJPEGQuality {
-                        LabeledContent("JPEG 品质") {
+                    if store.exportRecipe.usesQuality {
+                        LabeledContent(store.exportRecipe.format == .avif
+                                       ? L10n.catalogueTitle("windows.export.avifQuality", fallback: "AVIF 品质")
+                                       : "JPEG 品质") {
                             HStack(spacing: 10) {
                                 // jnl-feature: export.quality
                                 Slider(value: $store.exportRecipe.jpegQuality, in: StudioOptions.quality, step: StudioOptions.qualityStep)
@@ -294,7 +313,7 @@ struct ExportSetupView: View {
             }
             .padding(16)
         }
-        .frame(width: CGFloat(600).withText, height: store.exportRecipe.usesJPEGQuality ? 780 : 740)
+        .frame(width: CGFloat(600).withText, height: store.exportRecipe.usesQuality ? 780 : 740)
         .background(.ultraThinMaterial)
         .onChange(of: CheckInput(
             recipe: store.exportRecipe, plans: store.exportPlans, folder: store.exportDestinationFolder,
@@ -356,7 +375,7 @@ private struct FirstRollReview: View {
                 .monospacedDigit()
             Text([
                 recipe.summary,
-                recipe.usesJPEGQuality ? recipe.qualityText : nil,
+                recipe.usesQuality ? recipe.qualityText : nil,
                 recipe.maxLongEdge == nil && recipe.printSize == nil ? L10n.catalogueTitle("windows.full", fallback: "原始尺寸") : nil,
                 plans == 0 ? nil : String(format: L10n.catalogueTitle("firstRoll.additional", fallback: "附加方案 %@ 个"), "\(plans)"),
             ].compactMap { $0 }.joined(separator: " · "))

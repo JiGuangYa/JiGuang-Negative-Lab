@@ -3965,6 +3965,19 @@
     ]
   },
   {
+    "id": "export.avif",
+    "area": "export",
+    "titleZh": "AVIF 导出",
+    "titleEn": "AVIF export",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportEncodingPickers",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLExportWriterTests/AVIFWriterTests.swift",
+      "Tests/JNLWindowsImageTests/AVIFCodecTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "export.colorspace",
     "area": "export",
     "titleZh": "输出色域",

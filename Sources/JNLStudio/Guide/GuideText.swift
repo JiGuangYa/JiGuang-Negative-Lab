@@ -517,7 +517,7 @@ GPX 地点只保存在图库中，不写入 CSV、导出的照片或网页相册
 <!-- table: export -->
 | 选项 | 可选 |
 | --- | --- |
-| 格式 | JPEG, TIFF |
+| 格式 | JPEG, TIFF, AVIF |
 | 位深 | 8, 16 |
 | 色彩空间 | sRGB, Display P3, Adobe RGB (1998) |
 | 冲印分辨率（dpi） | 200, 240, 300, 360, 600 |
@@ -527,6 +527,7 @@ GPX 地点只保存在图库中，不写入 CSV、导出的照片或网页相册
 - 存档或者继续修图：16 位 TIFF、Adobe RGB。
 - JNL 不会放大照片。原片不够大时，按原片的大小导出。
 - JPEG 只有 8 位。
+- AVIF 使用独立的品质滑杆，支持 8 位或 10 位输出。它会保留 ICC 配置文件和已写入像素的方向，关闭目录信息后不会写入 XMP。
 - 还没有去色罩的和离线的照片会跳过，并列出来。
 
 选择**以 100% 预览 JPEG**，按主配方查看第一张可以导出的照片。JNL 用实际导出设置生成一份临时 JPEG，再打开它。每个输出像素对应一个屏幕像素。拖动水平和垂直滑块，或用 Tab 键选中滑块后按方向键移动。坐标从左上角算起。调整品质、尺寸或锐化，比较同一处细节。关闭预览即可取消，不会加入队列或写入导出文件夹。
@@ -1501,7 +1502,7 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 <!-- table: export -->
 | Option | Choices |
 | --- | --- |
-| Format | JPEG, TIFF |
+| Format | JPEG, TIFF, AVIF |
 | Bit depth | 8, 16 |
 | Colour space | sRGB, Display P3, Adobe RGB (1998) |
 | Print resolution (dpi) | 200, 240, 300, 360, 600 |
@@ -1511,6 +1512,7 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 - For an archive or more editing: 16-bit TIFF and Adobe RGB.
 - JNL never enlarges a photo. If the original is smaller, its own size is used.
 - JPEG always has 8 bits.
+- AVIF has its own quality slider and supports 8-bit or 10-bit output. It keeps the ICC profile and baked orientation, and omits XMP when catalogue metadata is off.
 - Photos that are not developed or are offline are skipped and listed.
 
 Choose **Preview JPEG at 100%** to inspect the first ready photo with the main JPEG recipe. JNL encodes one temporary file with the actual export settings and reopens it. Each output pixel occupies one display pixel. Use the horizontal and vertical sliders or focus them with Tab and press the arrow keys. Coordinates start at the top left. Adjust quality, size or sharpening to compare the same part of the picture. Close the preview to cancel. Nothing enters the queue or the export folder.

@@ -117,6 +117,7 @@ export interface ExportRecipe {
   bitDepth: ExportBitDepth
   colorSpace: ExportColorSpace
   jpegQuality: number
+  avifBitDepth?: number
   filenameSuffix: string
   maxLongEdge?: number
   embedsMetadata?: boolean
@@ -128,8 +129,8 @@ export interface ExportRecipe {
   picture?: ExportPicture
   linearDNG?: boolean
 }
-export type ExportFileFormat = "jpeg" | "tiff"
-export type ExportBitDepth = 8 | 16
+export type ExportFileFormat = "jpeg" | "tiff" | "avif"
+export type ExportBitDepth = 8 | 10 | 16
 export type ExportColorSpace = "sRGB" | "displayP3" | "adobeRGB1998"
 export interface ExportFrame {
   matte: FrameMatte

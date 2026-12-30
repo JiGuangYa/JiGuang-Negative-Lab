@@ -122,7 +122,7 @@ export function filename(
   const stem = component(
     template.replace(/\{([^}]*)\}/g, (token, k) => (Object.hasOwn(fields, k) ? component(fields[k]) : token)),
   )
-  return (stem || component(fields.name) || 'JNL') + suffix + '.' + (recipe.linearDNG ? 'dng' : recipe.format === 'jpeg' ? 'jpg' : 'tif')
+  return (stem || component(fields.name) || 'JNL') + suffix + '.' + (recipe.linearDNG ? 'dng' : recipe.format === 'jpeg' ? 'jpg' : recipe.format === 'avif' ? 'avif' : 'tif')
 }
 /** Size of the largest upright picture of the same shape within one that was
  * turned, as `StraightenGeometry.cropScale` has it. */

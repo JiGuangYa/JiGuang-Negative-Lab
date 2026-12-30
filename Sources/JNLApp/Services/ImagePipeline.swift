@@ -1336,6 +1336,9 @@ actor ImagePipeline: StudioSourceReader {
                 options: [qualityKey: recipe.jpegQuality]
             )
             return true
+        case .avif:
+            return try AVIFEncoder.write(output, context: context, to: destination, recipe: recipe,
+                                         metadata: recipe.embedded(metadata), colorSpace: colorSpace)
         case .tiff:
             // Write straight to the file. The representation writer leaves a frame's
             // worth of freed malloc pages per job. Deferred drawing preserves its

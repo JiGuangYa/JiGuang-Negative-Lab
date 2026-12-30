@@ -3553,3 +3553,8 @@
 "windows.video.title" = "タイトルカード（任意）";
 
 "lightbox.video" = "無音動画を書き出す";
+
+/* C23 AVIF export */
+"windows.avif" = "AVIF";
+"windows.export.avifQuality" = "AVIF の画質";
+"windows.export.avifDepth" = "AVIF のビット深度。8 bit または 10 bit。";

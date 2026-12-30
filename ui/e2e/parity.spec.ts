@@ -854,6 +854,22 @@ test('first roll can be ignored, undone and dismissed without changing export de
   await expect(row).toHaveCount(0)
 })
 
+test('AVIF export keeps the shared quality, 10-bit choice and queue extension', async ({ page }) => {
+  await load(page, 'lang=en')
+  await page.keyboard.press('Control+Shift+e')
+  const dialog = page.getByRole('dialog')
+  await feature(dialog, 'export.format').selectOption('avif')
+  await expect(feature(dialog, 'export.avif')).toBeVisible()
+  await feature(dialog, 'export.depth').selectOption('10')
+  await expect(feature(dialog, 'export.depth')).toHaveValue('10')
+  await feature(dialog, 'export.quality').getByRole('slider').press('Home')
+  await feature(dialog, 'export.quality').getByRole('slider').press('End')
+  await expect(feature(dialog, 'export.enqueue')).toHaveAccessibleDescription(/AVIF.*100%.*JNL Exports/)
+  await click(dialog, 'export.enqueue')
+  await click(page, 'queue.show')
+  await expect(feature(page, 'queue.reveal')).toContainText('.avif')
+})
+
 test('first roll stops on cancel or failure and only offers an entire visible roll', async ({ page }) => {
   await page.clock.install()
   await load(page, 'empty&lang=en&batch=600000')
