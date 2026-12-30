@@ -106,6 +106,7 @@ build_store_diagnostics() {
     "$project_dir/Sources/JNLApp/Services/CoreImageStudioEngine.swift" \
     "$project_dir/Sources/JNLApp/Services/CoreTextRasterizer.swift" \
     "$project_dir/Sources/JNLApp/Services/AppKitPlatformServices.swift" \
+    "$project_dir/Sources/JNLApp/Services/AVIFEncoder.swift" \
     "$project_dir/Sources/JNLApp/Services/AVFoundationVideoEncoder.swift" \
     "$project_dir/Sources/JNLApp/Services/SystemPrinter.swift" \
     "$project_dir/Sources/JNLApp/Views/Components/HealSpotOutline.swift" \
