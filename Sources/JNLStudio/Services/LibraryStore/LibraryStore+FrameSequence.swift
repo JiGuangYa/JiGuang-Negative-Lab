@@ -110,8 +110,16 @@ package extension LibraryStore {
                         flatRevision: input.flat?.effectiveRenderRevision, reference: input.reference, edgeID: input.edge?.identity,
                         size: .init(width: Int(full.width), height: Int(full.height)))
                     sequencePictures[asset.id] = raster
-                    photoPrint?.sequence?.frames[asset.id] = frame
-                    photoPrint?.sequence?.prepared += 1
+                    // Reassign the value-type session after every prepared frame.
+                    // A nested optional mutation does not reliably notify the
+                    // bridge on a slow Windows host, leaving its UI in the busy
+                    // state even though preparation has finished.
+                    guard var session = photoPrint, var sequence = session.sequence,
+                          sequence.token == draft.token else { throw SequenceFailure.changed }
+                    sequence.frames[asset.id] = frame
+                    sequence.prepared += 1
+                    session.sequence = sequence
+                    photoPrint = session
                 }
                 // Start large sets at a safe, explicit long edge. Full size
                 // remains available when a change of direction makes it fit.
