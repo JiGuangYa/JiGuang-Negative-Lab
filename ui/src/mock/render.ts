@@ -20,6 +20,7 @@ type Work = {
   look: number
   tilt: number
   revision?: string
+  softProof?: { enabled: boolean; intent: 0 | 1 | 2 | 3; gamutWarning: boolean; available: boolean }
   caption?: (string | false | undefined)[]
   card?: { name: string; film: string; note: string; hint: string; link: string; rows: [string, string][] }
   map?: MapPage
@@ -450,6 +451,22 @@ function render(job: Work) {
       dst[at] = centerLuma + centerChroma[0] * (1 - amount) + average[0] * amount
       dst[at + 1] = centerLuma + centerChroma[1] * (1 - amount) + average[1] * amount
       dst[at + 2] = centerLuma + centerChroma[2] * (1 - amount) + average[2] * amount
+    }
+  }
+  // Mock adapter for the preview-only proof. A real host uses ColorSync or
+  // Little CMS. Keep this after development and restrict it to the canvas so
+  // thumbnails, exports and print payloads remain byte-for-byte unchanged.
+  if (request.purpose === 'preview' && job.softProof?.enabled && job.softProof.available && !request.original) {
+    const factor = [0.92, 0.88, 0.95, 0.9][job.softProof.intent]
+    for (let i = 0; i < dst.length; i += 4) {
+      const red = dst[i], green = dst[i + 1], blue = dst[i + 2]
+      const outOfGamut = red > 244 || green > 244 || blue > 244 || red < 10 || green < 10 || blue < 10
+      dst[i] = Math.min(255, red * factor)
+      dst[i + 1] = Math.min(255, green * factor)
+      dst[i + 2] = Math.min(255, blue * factor)
+      if (job.softProof.gamutWarning && outOfGamut) {
+        dst[i] = 255; dst[i + 1] = Math.min(dst[i + 1], 64); dst[i + 2] = Math.min(dst[i + 2], 64)
+      }
     }
   }
   return out

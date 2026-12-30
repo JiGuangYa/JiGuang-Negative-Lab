@@ -264,15 +264,25 @@ package final class PortableEngine: SequenceEngine {
     private let encoder: any ScanExporter
     private let proofDecoder: (any ExportProofDecoder)?
     private let text: (any TextRasterizer)?
+    private let softProofAdapter: (any StudioSoftProofAdapter)?
     package let largestScan: Int?
 
-    package init(decoder: any ScanDecoder, encoder: any ScanExporter, text: (any TextRasterizer)? = nil) {
+    package init(decoder: any ScanDecoder, encoder: any ScanExporter, text: (any TextRasterizer)? = nil,
+                 softProofAdapter: (any StudioSoftProofAdapter)? = nil) {
         self.text = text
+        self.softProofAdapter = softProofAdapter
         largestScan = decoder.largestScan
         cache = ScanCache(decoder)
         thumbnails = ScanCache(decoder)
         self.encoder = encoder
         proofDecoder = decoder as? any ExportProofDecoder
+    }
+
+    package func softProof(
+        _ image: StudioImage, profile: Data, intent: SoftProofIntent, gamutWarning: Bool
+    ) throws -> StudioImage {
+        guard let softProofAdapter else { throw SoftProofError.unsupportedAdapter }
+        return try softProofAdapter.render(image, profile: profile, intent: intent, gamutWarning: gamutWarning)
     }
 
     package func measureFilmEdgeSource(

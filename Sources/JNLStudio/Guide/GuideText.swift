@@ -584,6 +584,12 @@ GPX 地点只保存在图库中，不写入 CSV、导出的照片或网页相册
 在 Mac 的快捷指令 App 中添加“去色罩并导出”，传入照片，选好导出文件夹，还可以选一个显影预设。导出的 JPEG 会传给下一个操作。已有同名文件时，那张照片不会导出。只要有一张失败，操作就会报错，已导出的照片会保留。
 
 在 Windows 的 PowerShell 中运行[命令行](topic:command-line)并加上 `--json`，把每张成功照片的 `output` 路径传给下一条命令。
+
+## 打印机与相纸软打样
+
+在“设置”的“打印机与相纸软打样”中选择打印机或相纸 ICC 配置，并选择渲染意图。可以用红色标出配置无法重现的颜色。软打样只改变预览，导出、缩略图、打印载荷和原片像素都保持不变。
+
+如果配置被移动或损坏，JNL 会保留普通预览，并在设置中说明原因。请重新选择配置。可选感知、相对色度、饱和度和绝对色度四种渲染意图。
 """#)
 
     private static let chinese15 = Chapter(id: "15-contact-sheets", text: #"""
@@ -1568,6 +1574,12 @@ Press Ctrl-C to stop. Finished exports stay in place. For scripts, add `--json` 
 On Mac, add “Develop and Export” in Shortcuts. Pass in photos, choose an export folder and optionally a development preset. The action returns the finished JPEGs to the next action. A file with the same name stops that photo from exporting. If any photo fails, the action reports an error and keeps the successful exports.
 
 On Windows, run the [command line](topic:command-line) in PowerShell with `--json`. Pass each successful record’s `output` path to the next command.
+
+## Printer and paper soft proof
+
+Open Settings and choose a printer or paper ICC profile under **Printer and paper soft proof**. The preview uses the selected rendering intent and can mark colours outside the profile in red. This is a view-only transform. Exports, thumbnails, print payloads and the original scan remain unchanged.
+
+If the profile is moved or damaged, JNL leaves the normal preview visible and explains the problem in Settings. Choose the profile again after moving it. Perceptual, relative colorimetric, saturation and absolute colorimetric intents are available.
 """#)
 
     private static let english15 = Chapter(id: "15-contact-sheets", text: #"""

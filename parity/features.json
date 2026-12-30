@@ -9353,5 +9353,17 @@
       "Tests/JNLStudioTests/SlideshowVideoTests.swift",
       "ui/e2e/parity.spec.ts"
     ]
+  },
+  {
+    "id": "softproof.preview",
+    "area": "softproof",
+    "titleZh": "打印机与相纸 ICC 软打样预览",
+    "titleEn": "Printer and paper ICC soft-proof preview",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#softproof.preview",
+    "windows": "ui/src/Sheets.tsx#softproof.preview",
+    "tests": [
+      "Tests/JNLStudioTests/SoftProofTests.swift",
+      "ui/e2e/softproof.spec.ts"
+    ]
   }
 ]

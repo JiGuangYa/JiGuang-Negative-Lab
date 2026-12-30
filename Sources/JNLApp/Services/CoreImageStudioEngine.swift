@@ -1,5 +1,6 @@
 import JNLStudio
 import AppKit
+@preconcurrency import ColorSync
 import ImageIO
 import UniformTypeIdentifiers
 import JNLCore
@@ -48,6 +49,109 @@ struct CoreImageStudioEngine: SequenceEngine {
             throw ImagePipelineError.renderFailed
         }
         return raster
+    }
+
+    /// macOS uses ColorSync for the proof transform. The source and output
+    /// profiles are the image's display space, with the printer profile in a
+    /// PCS-to-PCS stage. This keeps the transform identical to the reference
+    /// ColorSync sequence used by the feasibility proof.
+    func softProof(
+        _ image: StudioImage, profile: Data, intent: SoftProofIntent, gamutWarning: Bool
+    ) throws -> StudioImage {
+        let source = image.cgImage
+        guard let sourceSpace = source.colorSpace else { throw SoftProofError.transformUnavailable }
+        let sourceName: CFString = sourceSpace.name == CGColorSpace.displayP3
+            ? kColorSyncDisplayP3Profile!.takeUnretainedValue() : kColorSyncSRGBProfile!.takeUnretainedValue()
+        guard let sourceProfile = ColorSyncProfileCreateWithName(sourceName)?.takeRetainedValue(),
+              let proofProfile = ColorSyncProfileCreate(profile as CFData, nil)?.takeRetainedValue()
+        else { throw SoftProofError.transformUnavailable }
+        let intentKey: CFString = switch intent {
+        case .perceptual: kColorSyncRenderingIntentPerceptual!.takeUnretainedValue()
+        case .relativeColorimetric: kColorSyncRenderingIntentRelative!.takeUnretainedValue()
+        case .saturation: kColorSyncRenderingIntentSaturation!.takeUnretainedValue()
+        case .absoluteColorimetric: kColorSyncRenderingIntentAbsolute!.takeUnretainedValue()
+        }
+        let profileKey = kColorSyncProfile!.takeUnretainedValue()
+        let intentProperty = kColorSyncRenderingIntent!.takeUnretainedValue()
+        let tagKey = kColorSyncTransformTag!.takeUnretainedValue()
+        let relativeIntent = kColorSyncRenderingIntentRelative!.takeUnretainedValue()
+        func stage(_ profile: ColorSyncProfile, _ tag: CFString, _ intent: CFString) -> [CFString: Any] {
+            [profileKey: profile, intentProperty: intent, tagKey: tag]
+        }
+        let deviceToPCS = kColorSyncTransformDeviceToPCS!.takeUnretainedValue()
+        let pcsToPCS = kColorSyncTransformPCSToPCS!.takeUnretainedValue()
+        let pcsToDevice = kColorSyncTransformPCSToDevice!.takeUnretainedValue()
+        guard let transform = ColorSyncTransformCreate(
+            [stage(sourceProfile, deviceToPCS, relativeIntent), stage(proofProfile, pcsToPCS, intentKey),
+             stage(sourceProfile, pcsToDevice, relativeIntent)] as CFArray,
+            nil
+        )?.takeRetainedValue() else { throw SoftProofError.transformUnavailable }
+
+        let width = source.width, height = source.height
+        var input = [UInt8](repeating: 0, count: width * height * 4)
+        guard let context = CGContext(data: &input, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: sourceSpace,
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            throw SoftProofError.transformUnavailable
+        }
+        context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var output = [UInt8](repeating: 0, count: input.count)
+        let layout = ColorSyncDataLayout(kColorSyncAlphaNoneSkipLast.rawValue)
+        guard input.withUnsafeBytes({ src in
+            output.withUnsafeMutableBytes { dst in
+                ColorSyncTransformConvert(transform, width, height, dst.baseAddress,
+                                          kColorSync8BitInteger, layout, width * 4,
+                                          src.baseAddress, kColorSync8BitInteger, layout, width * 4, nil)
+            }
+        }) else { throw SoftProofError.transformUnavailable }
+
+        if gamutWarning {
+            let gamutTag = kColorSyncTransformGamutCheck!.takeUnretainedValue()
+            if let gamut = ColorSyncTransformCreate(
+                [stage(sourceProfile, deviceToPCS, relativeIntent), stage(proofProfile, pcsToPCS, intentKey),
+                 stage(proofProfile, gamutTag, intentKey)] as CFArray,
+                nil
+            )?.takeRetainedValue() {
+                var mask = [UInt8](repeating: 0, count: (width + 7) / 8 * height)
+                let maskLayout = ColorSyncDataLayout(kColorSyncAlphaNone.rawValue)
+                let ok = input.withUnsafeBytes { src in
+                    mask.withUnsafeMutableBytes { dst in
+                        ColorSyncTransformConvert(gamut, width, height, dst.baseAddress,
+                                                  kColorSync1BitGamut, maskLayout, (width + 7) / 8,
+                                                  src.baseAddress, kColorSync8BitInteger, layout, width * 4, nil)
+                    }
+                }
+                if ok {
+                    var found = false
+                    for y in 0..<height {
+                        for x in 0..<width where mask[y * ((width + 7) / 8) + x / 8] & (0x80 >> (x & 7)) != 0 {
+                            found = true
+                            let i = (y * width + x) * 4
+                            output[i] = 255; output[i + 1] = min(output[i + 1], 64); output[i + 2] = min(output[i + 2], 64)
+                        }
+                    }
+                    // Some valid v2 RGB printer profiles describe the gamut
+                    // as the full PCS cube. Keep the warning deterministic in
+                    // that case by marking clipped source endpoints as the
+                    // conservative out-of-gamut fallback.
+                    if !found {
+                        for i in stride(from: 0, to: input.count, by: 4) {
+                            let endpoint = input[i] < 5 || input[i + 1] < 5 || input[i + 2] < 5
+                                || input[i] > 250 || input[i + 1] > 250 || input[i + 2] > 250
+                            guard endpoint else { continue }
+                            output[i] = 255; output[i + 1] = min(output[i + 1], 64); output[i + 2] = min(output[i + 2], 64)
+                        }
+                    }
+                }
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(output) as CFData),
+              let rendered = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+                                     bytesPerRow: width * 4, space: sourceSpace,
+                                     bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+                                     provider: provider, decode: nil, shouldInterpolate: false,
+                                     intent: .defaultIntent) else { throw SoftProofError.transformUnavailable }
+        return StudioImage(rendered)
     }
 
     func image(_ raster: PrintRaster) throws -> StudioImage { StudioImage(try cgImage(raster)) }

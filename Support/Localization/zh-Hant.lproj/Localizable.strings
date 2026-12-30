@@ -3553,3 +3553,26 @@
 "windows.video.title" = "片頭標題（可選）";
 
 "lightbox.video" = "輸出無聲影片";
+
+/* C27 printer and paper soft proof */
+"softProof.title" = "印表機與相紙軟打樣";
+"softProof.enable" = "只在預覽中啟用軟打樣";
+"softProof.choose" = "選擇印表機或相紙 ICC 設定檔";
+"softProof.chooseAction" = "選擇";
+"softProof.chooseHint" = "軟打樣只影響預覽，不會改變匯出檔案。";
+"softProof.profile.none" = "尚未選擇 ICC 設定檔";
+"softProof.profile.missing" = "ICC 設定檔已移動或無法讀取";
+"softProof.intent" = "算圖意圖";
+"softProof.intent.perceptual" = "感知";
+"softProof.intent.relative" = "相對色度";
+"softProof.intent.saturation" = "飽和度";
+"softProof.intent.absolute" = "絕對色度";
+"softProof.gamutWarning" = "標示超出色域的區域";
+"softProof.gamutHint" = "紅色區域無法由所選印表機或相紙重現。";
+"softProof.loaded" = "已載入軟打樣設定檔：%@";
+"softProof.missing" = "請先選擇印表機或相紙 ICC 設定檔";
+"softProof.unreadable" = "軟打樣 ICC 設定檔無法讀取";
+"softProof.malformed" = "軟打樣 ICC 設定檔損壞";
+"softProof.unsupported" = "目前平台不支援軟打樣轉換";
+"softProof.transform" = "無法建立軟打樣轉換";
+"softProof.stalePhoto" = "原片已變更，請等待預覽更新";

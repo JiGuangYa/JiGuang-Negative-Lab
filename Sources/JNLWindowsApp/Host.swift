@@ -41,6 +41,7 @@ func pick(kind: String, name: String) throws -> [String] {
     case "import", "flat": dialog = 0
     case "preset", "template": dialog = 0; filter = "*.json"
     case "cube": dialog = 0; filter = "*.cube"
+    case "softProof": dialog = 0; filter = "*.icc;*.icm"
     case "editor": dialog = 0; filter = "*.exe"
     case "recipe": dialog = 0; filter = "*.jpg;*.jpeg;*.png;*.heic;*.bmp;*.tif;*.txt"
     case "log": dialog = 0; filter = FrameLog.importExtensions.map { "*." + $0 }.joined(separator: ";")

@@ -3553,3 +3553,26 @@
 "windows.video.title" = "タイトルカード（任意）";
 
 "lightbox.video" = "無音動画を書き出す";
+
+/* C27 printer and paper soft proof */
+"softProof.title" = "プリンターと用紙のソフトプルーフ";
+"softProof.enable" = "プレビューだけにソフトプルーフを適用";
+"softProof.choose" = "プリンターまたは用紙の ICC プロファイルを選択";
+"softProof.chooseAction" = "選択";
+"softProof.chooseHint" = "ソフトプルーフはプレビューだけを変更し、書き出しは変更しません。";
+"softProof.profile.none" = "ICC プロファイル未選択";
+"softProof.profile.missing" = "ICC プロファイルが移動したか読み込めません";
+"softProof.intent" = "レンダリングインテント";
+"softProof.intent.perceptual" = "知覚的";
+"softProof.intent.relative" = "相対的な色域";
+"softProof.intent.saturation" = "彩度";
+"softProof.intent.absolute" = "絶対的な色域";
+"softProof.gamutWarning" = "色域外の領域を表示";
+"softProof.gamutHint" = "赤い領域は選択したプリンターまたは用紙で再現できません。";
+"softProof.loaded" = "ソフトプルーフプロファイルを読み込みました：%@";
+"softProof.missing" = "先にプリンターまたは用紙の ICC プロファイルを選択してください";
+"softProof.unreadable" = "ソフトプルーフ ICC プロファイルを読み込めません";
+"softProof.malformed" = "ソフトプルーフ ICC プロファイルが壊れています";
+"softProof.unsupported" = "このプラットフォームではソフトプルーフ変換を利用できません";
+"softProof.transform" = "ソフトプルーフ変換を作成できません";
+"softProof.stalePhoto" = "原稿写真が変更されました。プレビューの更新を待ってください";

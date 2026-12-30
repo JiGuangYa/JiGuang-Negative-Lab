@@ -563,6 +563,8 @@ export interface PreferencePatch {
   dragOut?: DragOutFormat
   textSize?: InterfaceTextSize
   notifies?: boolean
+  softProof?: SoftProofPatch
+  pickSoftProof?: boolean
 }
 export type InterfaceLanguage = "system" | "zh-Hans" | "en" | "zh-Hant" | "ja"
 export interface WorkspaceLayout {
@@ -579,6 +581,13 @@ export type PhotoScope = "histogram" | "waveform" | "parade" | "vectorscope"
 export type CropGuide = "thirds" | "golden" | "diagonal" | "triangle" | "grid" | "center" | "none"
 export type DragOutFormat = "share" | "recipe"
 export type InterfaceTextSize = "standard" | "large" | "larger"
+export interface SoftProofPatch {
+  enabled?: boolean
+  profilePath?: string
+  intent?: SoftProofIntent
+  gamutWarning?: boolean
+}
+export type SoftProofIntent = 0 | 1 | 2 | 3
 export interface ExportCommand {
   recipe: ExportRecipe
   folder: string
@@ -1746,6 +1755,16 @@ export interface Preferences {
   textSize?: InterfaceTextSize
   editor?: string
   notifies?: boolean
+  softProof?: SoftProofPreferences
+}
+export interface SoftProofPreferences {
+  enabled: boolean
+  profilePath?: string
+  profileName?: string
+  intent: SoftProofIntent
+  gamutWarning: boolean
+  available: boolean
+  error?: string
 }
 export interface DevelopmentPreset {
   version: number

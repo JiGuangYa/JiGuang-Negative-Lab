@@ -205,6 +205,9 @@ struct Preferences: Codable {
     var editor: String?
     /// Absent means on.
     var notifies: Bool?
+    /// View-only printer/paper soft proof. Absent for sessions that never
+    /// configured a profile so older bridge consumers remain unchanged.
+    var softProof: SoftProofPreferences?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -242,6 +245,15 @@ struct PreferencePatch: Codable {
     let dragOut: DragOutFormat?
     let textSize: InterfaceTextSize?
     let notifies: Bool?
+    let softProof: SoftProofPatch?
+    let pickSoftProof: Bool?
+}
+
+struct SoftProofPatch: Codable {
+    let enabled: Bool?
+    let profilePath: String?
+    let intent: SoftProofIntent?
+    let gamutWarning: Bool?
 }
 
 enum Maximum: String, Codable {

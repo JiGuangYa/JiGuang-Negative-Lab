@@ -73,3 +73,9 @@ Press Ctrl-C to stop. Finished exports stay in place. For scripts, add `--json` 
 On Mac, add “Develop and Export” in Shortcuts. Pass in photos, choose an export folder and optionally a development preset. The action returns the finished JPEGs to the next action. A file with the same name stops that photo from exporting. If any photo fails, the action reports an error and keeps the successful exports.
 
 On Windows, run the [command line](topic:command-line) in PowerShell with `--json`. Pass each successful record’s `output` path to the next command.
+
+## Printer and paper soft proof
+
+Open Settings and choose a printer or paper ICC profile under **Printer and paper soft proof**. The preview uses the selected rendering intent and can mark colours outside the profile in red. This is a view-only transform. Exports, thumbnails, print payloads and the original scan remain unchanged.
+
+If the profile is moved or damaged, JNL leaves the normal preview visible and explains the problem in Settings. Choose the profile again after moving it. Perceptual, relative colorimetric, saturation and absolute colorimetric intents are available.
