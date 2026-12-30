@@ -99,8 +99,10 @@ lib /nologo /out:lcms2.lib *.obj || exit /b 1
         }
     }
     if (!$perlCommand) { throw 'Perl is required for libaom. Install Git for Windows or put perl.exe on PATH.' }
+    $perlPath = if ($perlCommand.Path) { $perlCommand.Path } else { $perlCommand.FullName }
     $nasmCommand = Get-Command nasm.exe -ErrorAction SilentlyContinue
     if (!$nasmCommand) { throw 'NASM is required for libaom. Install NASM and put nasm.exe on PATH.' }
+    $nasmPath = if ($nasmCommand.Path) { $nasmCommand.Path } else { $nasmCommand.FullName }
     $cache = Join-Path $avifBuild 'CMakeCache.txt'
     if (Test-Path $cache) {
         $cachedGenerator = (Select-String -Path $cache -Pattern '^CMAKE_GENERATOR:INTERNAL=' | Select-Object -First 1).Line
@@ -109,7 +111,7 @@ lib /nologo /out:lcms2.lib *.obj || exit /b 1
         }
     }
     cmake.exe -S "$out/libavif-1.2.1" -B $avifBuild -G $generator -A x64 `
-        "-DPERL_EXECUTABLE=$($perlCommand.Source)" "-DCMAKE_ASM_NASM_COMPILER=$($nasmCommand.Source)" `
+        "-DPERL_EXECUTABLE=$perlPath" "-DCMAKE_ASM_NASM_COMPILER=$nasmPath" `
         -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DAVIF_BUILD_APPS=OFF `
         -DAVIF_BUILD_TESTS=OFF -DAVIF_BUILD_GDK_PIXBUF=OFF -DAVIF_CODEC_AOM=LOCAL `
         -DAVIF_CODEC_AOM_ENCODE=ON -DAVIF_CODEC_AOM_DECODE=OFF -DAVIF_LIBYUV=OFF `
