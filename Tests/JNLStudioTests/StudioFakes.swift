@@ -41,6 +41,7 @@ final class TestPlatform: StudioPlatformServices {
     var displays: [ConnectedDisplay] = []
     var displaysChanged: (@MainActor @Sendable () -> Void)?
     var secondDisplay: String?
+    var videoEncoder: (any StudioVideoEncoder)?
     func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void) { displaysChanged = changed }
     func showSecondDisplay(on id: String?) { secondDisplay = id }
 

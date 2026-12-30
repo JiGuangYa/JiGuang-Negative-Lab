@@ -546,7 +546,7 @@ function SinglePhoto() {
                 onClick={() => {
                   if (video?.phase === 'running') void command({ type: 'videoExport', action: 'cancel' })
                   else void command({
-                    type: 'videoExport', action: 'start', settings: video?.settings ?? videoDraft,
+                    type: 'videoExport', action: 'start', settings: videoDraft,
                   })
                 }}
               >

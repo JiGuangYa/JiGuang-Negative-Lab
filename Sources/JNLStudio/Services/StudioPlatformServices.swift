@@ -91,6 +91,8 @@ package protocol StudioPlatformServices: AnyObject {
     func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void)
     /// Where the window with the photo belongs. Nil closes it.
     func showSecondDisplay(on id: String?)
+    /// Native platform slideshow video encoder, when available.
+    var videoEncoder: (any StudioVideoEncoder)? { get }
 }
 
 package extension StudioPlatformServices {
