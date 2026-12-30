@@ -82,7 +82,13 @@ lib /nologo /out:lcms2.lib *.obj || exit /b 1
     # libavif is built with its local, pinned libaom source and merged as one
     # static archive. No WIC Store codec or DLL is loaded by the application.
     $avifBuild = "$out/libavif-1.2.1/build"
-    cmake.exe -S "$out/libavif-1.2.1" -B $avifBuild -G 'Visual Studio 17 2022' -A x64 `
+    # Hosted Windows images may carry VS 18 (2026) while the laptop uses VS 17.
+    # Select an installed CMake generator instead of assuming one year.
+    $cmakeHelp = (cmake.exe --help | Out-String)
+    $generator = if ($cmakeHelp -match 'Visual Studio 18 2026') { 'Visual Studio 18 2026' }
+                 elseif ($cmakeHelp -match 'Visual Studio 17 2022') { 'Visual Studio 17 2022' }
+                 else { throw 'No supported Visual Studio CMake generator found' }
+    cmake.exe -S "$out/libavif-1.2.1" -B $avifBuild -G $generator -A x64 `
         -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DAVIF_BUILD_APPS=OFF `
         -DAVIF_BUILD_TESTS=OFF -DAVIF_BUILD_GDK_PIXBUF=OFF -DAVIF_CODEC_AOM=LOCAL `
         -DAVIF_CODEC_AOM_ENCODE=ON -DAVIF_CODEC_AOM_DECODE=OFF -DAVIF_LIBYUV=OFF `
