@@ -234,8 +234,9 @@ package extension LibraryStore {
                 let engine = exportPipeline
                 try Task.checkCancellation()
                 try await Task.detached(priority: .userInitiated) {
+                    let options: Data.WritingOptions = FileManager.default.fileExists(atPath: url.path) ? .atomic : .withoutOverwriting
                     try PrintFile.jpeg(engine.jpeg(card.raster, quality: 0.94), pixelsPerInch: 300, comment: Data(card.link.utf8))
-                        .write(to: url, options: .atomic)
+                        .write(to: url, options: options)
                 }.value
                 recipe?.file = url
                 statusNotice = StudioMessage("studio.recipeSaved", "配方卡已保存：%@", url.lastPathComponent)
