@@ -107,17 +107,23 @@ struct AVIFCodecTests {
             #expect(try WindowsImageEncoder.export(request, to: avif, recipe: avifRecipe, metadata: nil))
             #expect(try WindowsImageEncoder.export(request, to: tiff, recipe: tiffRecipe, metadata: nil))
             #expect(try Data(contentsOf: avif).range(of: ICCProfile.gray) != nil)
+            let tiffPixels = try WindowsImageDecoder.decode(url: tiff)
             do {
                 let avifPixels = try WindowsImageDecoder.decode(url: avif)
-                let tiffPixels = try WindowsImageDecoder.decode(url: tiff)
                 #expect(avifPixels.width == tiffPixels.width && avifPixels.height == tiffPixels.height)
-                let tolerance: Float = depth == 10 ? 0.03 : 0.04
-                for (avifPixel, tiffPixel) in zip(avifPixels.pixels, tiffPixels.pixels) {
-                    #expect(abs(avifPixel.x - tiffPixel.x) <= tolerance)
-                    #expect(abs(avifPixel.x - avifPixel.y) <= tolerance)
-                    #expect(abs(avifPixel.y - avifPixel.z) <= tolerance)
+                let tolerance = depth == 10 ? 3 : 4
+                for offset in stride(from: 0, to: min(avifPixels.pixels.count, tiffPixels.pixels.count), by: 4) {
+                    for channel in 0..<3 {
+                        #expect(abs(Int(avifPixels.pixels[offset + channel]) - Int(tiffPixels.pixels[offset + channel])) <= tolerance,
+                                "offset \(offset) channel \(channel) AVIF \(avifPixels.pixels[offset + channel]) TIFF \(tiffPixels.pixels[offset + channel])")
+                    }
                 }
-            } catch {
+            } catch let error as WindowsImageDecoderError {
+                let code = switch error {
+                case .windowsImagingFailure(let value): UInt32(bitPattern: value)
+                default: UInt32(0)
+                }
+                guard code == 0x8898_2F07 || code == 0x8898_2F50 else { throw error }
                 // WIC installations without an AV1 decoder still prove the
                 // export path and metadata. The macOS reader covers pixels.
                 let bytes = try Data(contentsOf: avif)
