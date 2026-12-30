@@ -243,7 +243,7 @@ public enum ExposureBracketNegative {
                 guard let a = reference.sampled(x: x, y: y), let b = shot.sampled(x: p.x, y: p.y) else { continue }
                 let la = a.x * 0.2126 + a.y * 0.7152 + a.z * 0.0722
                 let lb = b.x * 0.2126 + b.y * 0.7152 + b.z * 0.0722
-                guard reliable(la, in: reference), reliable(lb, in: shot), la > 0, lb > 0 else { continue }
+                guard isReliable(a, in: reference), isReliable(b, in: shot), la > 0, lb > 0 else { continue }
                 let ratio = Double(la / lb)
                 guard ratio.isFinite, ratio > 0 else { continue }
                 logs.append(log2(ratio))
@@ -277,7 +277,7 @@ public enum ExposureBracketNegative {
             try Task.checkCancellation()
             for x in 0..<width {
                 let targetX = Double(x + registration.left), targetY = Double(y + registration.top)
-                var samples = [(value: SIMD3<Float>, weight: Float)]()
+                var samples = [(value: SIMD3<Float>, weight: Float, reliable: Bool)]()
                 for index in shots.indices {
                     let p = registration.source(index, x: targetX, y: targetY)
                     guard let sample = shots[index].sampled(x: p.x, y: p.y) else { continue }
@@ -285,12 +285,16 @@ public enum ExposureBracketNegative {
                     let lum = normalized.x * 0.2126 + normalized.y * 0.7152 + normalized.z * 0.0722
                     let rawLum = sample.x * 0.2126 + sample.y * 0.7152 + sample.z * 0.0722
                     guard normalized.x.isFinite, normalized.y.isFinite, normalized.z.isFinite, rawLum > 0 else { continue }
-                    var weight = reliability(rawLum, in: shots[index])
+                    let good = isReliable(sample, in: shots[index])
+                    var weight = reliability(sample, in: shots[index])
                     if lum <= 0 { weight = 0 }
-                    samples.append((normalized, weight))
+                    samples.append((normalized, weight, good))
                 }
                 guard !samples.isEmpty else { continue }
-                let ordered = samples.sorted { ($0.value.x + $0.value.y + $0.value.z) < ($1.value.x + $1.value.y + $1.value.z) }
+                // Exclude clipped or noise-floor shots whenever any exposure has an unclipped sample.
+                let preferred = samples.filter(\.reliable)
+                let pool = preferred.isEmpty ? samples : preferred
+                let ordered = pool.sorted { ($0.value.x + $0.value.y + $0.value.z) < ($1.value.x + $1.value.y + $1.value.z) }
                 let middle = ordered[ordered.count / 2].value
                 let inliers = ordered.filter { distance($0.value, middle) <= max(0.00001, 0.35 * max(middle.x, middle.y, middle.z)) }
                 let use = inliers.isEmpty ? [ordered[ordered.count / 2]] : inliers
@@ -307,18 +311,32 @@ public enum ExposureBracketNegative {
         return Merge(values: values, maximum: maximum, retained: retained)
     }
 
-    private static func reliability(_ value: Float, in shot: ExposureBracketShot) -> Float {
-        guard shot.peak > 0 else { return 0 }
+    private static func clipCeiling(in shot: ExposureBracketShot) -> Float {
+        shot.clippedFraction > 0 || shot.peak >= 0.98 ? shot.peak * highFraction : Float.infinity
+    }
+
+    private static func isReliable(_ sample: SIMD3<Float>, in shot: ExposureBracketShot) -> Bool {
+        let rawLum = sample.x * 0.2126 + sample.y * 0.7152 + sample.z * 0.0722
+        let maxCh = max(sample.x, max(sample.y, sample.z))
         let low = max(shot.peak * lowFraction, 1e-7)
-        let high = max(low * 2, shot.peak * highFraction)
-        if value <= low || value >= high { return 0.05 }
-        let lower = min(1, (value - low) / (high - low) * 2)
-        let upper = min(1, (high - value) / (high - low) * 2)
+        return rawLum.isFinite && rawLum > low && maxCh < clipCeiling(in: shot)
+    }
+
+    private static func reliability(_ sample: SIMD3<Float>, in shot: ExposureBracketShot) -> Float {
+        guard shot.peak > 0 else { return 0 }
+        let rawLum = sample.x * 0.2126 + sample.y * 0.7152 + sample.z * 0.0722
+        let maxCh = max(sample.x, max(sample.y, sample.z))
+        let low = max(shot.peak * lowFraction, 1e-7)
+        let ceiling = clipCeiling(in: shot)
+        if rawLum <= low || maxCh >= ceiling { return 0.05 }
+        let span = max(1e-6, min(ceiling, shot.peak) - low)
+        let lower = min(1, (rawLum - low) / span * 2)
+        let upper = ceiling.isFinite ? min(1, (ceiling - maxCh) / span * 2) : 1
         return max(0.05, min(lower, upper))
     }
 
     private static func reliable(_ value: Float, in shot: ExposureBracketShot) -> Bool {
-        value.isFinite && value > max(shot.peak * lowFraction, 1e-7) && value < shot.peak * highFraction
+        value.isFinite && value > max(shot.peak * lowFraction, 1e-7) && value < clipCeiling(in: shot)
     }
 
     private static func distance(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {

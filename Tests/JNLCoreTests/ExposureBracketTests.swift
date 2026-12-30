@@ -84,6 +84,45 @@ struct ExposureBracketTests {
         }
     }
 
+    @Test("three-shot and single-channel clipped highlights recover unclipped radiance")
+    func recoversClippedHighlights() throws {
+        let w = 160, h = 128
+        var scene = scale(synthetic(width: w, height: h), 0.35)
+        for y in 48..<80 {
+            for x in 64..<96 {
+                let at = (y * w + x) * 3
+                scene[at] = 2.0; scene[at + 1] = 2.0; scene[at + 2] = 2.0
+            }
+            for x in 20..<48 {
+                let at = (y * w + x) * 3
+                scene[at] = 1.3; scene[at + 1] = 0.45; scene[at + 2] = 0.18
+            }
+        }
+        let mid = try ExposureBracketShot(width: w, height: h, values: scale(scene, 1.0, clip: 1.0), clippedFraction: 0.08)
+        let bright = try ExposureBracketShot(width: w, height: h, values: scale(scene, 2.0, clip: 1.0), clippedFraction: 0.12)
+        let dark = try ExposureBracketShot(width: w, height: h, values: scale(scene, 0.25, clip: 1.0), clippedFraction: 0)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-bracket-hl-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let threeFile = folder.appendingPathComponent("three.tif")
+        let three = try ExposureBracketNegative.write([mid, bright, dark], to: threeFile)
+        let threePixels = try readRGB16(threeFile, width: w, height: h)
+        let centerAt = (64 * w + 80) * 3
+        let threeCenterR = Double(threePixels[centerAt]) / (three.scale * 65535)
+        #expect(abs(threeCenterR - 2.0) < 0.05, "3-shot highlight got \(threeCenterR) expected 2.0")
+
+        let orangeAt = (64 * w + 34) * 3
+        let threeOrangeR = Double(threePixels[orangeAt]) / (three.scale * 65535)
+        #expect(abs(threeOrangeR - 1.3) < 0.05, "3-shot single-channel red got \(threeOrangeR) expected 1.3")
+
+        let twoFile = folder.appendingPathComponent("two.tif")
+        let two = try ExposureBracketNegative.write([mid, dark], to: twoFile)
+        let twoPixels = try readRGB16(twoFile, width: w, height: h)
+        let twoOrangeR = Double(twoPixels[orangeAt]) / (two.scale * 65535)
+        #expect(abs(twoOrangeR - 1.3) < 0.05, "2-shot single-channel red got \(twoOrangeR) expected 1.3")
+    }
+
     private func readRGB16(_ file: URL, width: Int, height: Int) throws -> [UInt16] {
         let data = try Data(contentsOf: file)
         try #require(data.count >= 8 + width * height * 6)
