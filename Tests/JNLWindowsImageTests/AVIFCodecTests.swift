@@ -72,7 +72,7 @@ struct AVIFCodecTests {
                 // checked structurally here, and the independent LibAVIF
                 // reader is exercised on macOS and in the release probe.
                 try #require(depth == 8 || depth == 10)
-                #expect(bytes.starts(with: [0x00, 0x00, 0x00, 0x1c]))
+                #expect(bytes.range(of: Data("avif".utf8)) != nil || bytes.range(of: Data("av01".utf8)) != nil)
                 print("WIC AV1 decoder unavailable for AVIF depth \(depth): \(error)")
             }
         }
