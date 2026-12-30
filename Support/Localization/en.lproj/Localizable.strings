@@ -3557,3 +3557,5 @@
 "windows.avif" = "AVIF";
 "windows.export.avifQuality" = "AVIF quality";
 "windows.export.avifDepth" = "AVIF depth, with 8-bit and 10-bit output.";
+
+"export.avif" = "AVIF";

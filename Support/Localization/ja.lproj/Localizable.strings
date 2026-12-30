@@ -3558,3 +3558,5 @@
 "windows.avif" = "AVIF";
 "windows.export.avifQuality" = "AVIF の画質";
 "windows.export.avifDepth" = "AVIF のビット深度。8 bit または 10 bit。";
+
+"export.avif" = "AVIF";

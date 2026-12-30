@@ -3557,3 +3557,5 @@
 "windows.avif" = "AVIF";
 "windows.export.avifQuality" = "AVIF 品质";
 "windows.export.avifDepth" = "AVIF 位深，支持 8 位或 10 位。";
+
+"export.avif" = "AVIF";
