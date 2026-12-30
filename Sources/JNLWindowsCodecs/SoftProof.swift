@@ -17,9 +17,11 @@ package struct LittleCMSSoftProofAdapter: StudioSoftProofAdapter {
         let count = source.width * source.height
         var output = [UInt8](repeating: 0, count: count * 4)
         var mask = gamutWarning ? [UInt8](repeating: 0, count: count) : nil
+        let inputProfile = ICCProfile.data(for: source.colorSpace)
         let result: Int32 = source.data.withUnsafeBytes { input in
             profile.withUnsafeBytes { icc in
-                output.withUnsafeMutableBytes { rendered in
+                inputProfile.withUnsafeBytes { sourceICC in
+                    output.withUnsafeMutableBytes { rendered in
                     if mask != nil {
                         return mask!.withUnsafeMutableBytes { warning in
                             jnl_lcms_softproof_rgba8(
@@ -27,6 +29,7 @@ package struct LittleCMSSoftProofAdapter: StudioSoftProofAdapter {
                                 rendered.bindMemory(to: UInt8.self).baseAddress,
                                 warning.bindMemory(to: UInt8.self).baseAddress,
                                 count, icc.bindMemory(to: UInt8.self).baseAddress, profile.count,
+                                sourceICC.bindMemory(to: UInt8.self).baseAddress, inputProfile.count,
                                 Int32(intent.rawValue))
                         }
                     }
@@ -34,7 +37,9 @@ package struct LittleCMSSoftProofAdapter: StudioSoftProofAdapter {
                         input.bindMemory(to: UInt8.self).baseAddress,
                         rendered.bindMemory(to: UInt8.self).baseAddress, nil, count,
                         icc.bindMemory(to: UInt8.self).baseAddress, profile.count,
+                        sourceICC.bindMemory(to: UInt8.self).baseAddress, inputProfile.count,
                         Int32(intent.rawValue))
+                    }
                 }
             }
         }

@@ -8,11 +8,12 @@
 
 extern "C" int32_t jnl_lcms_softproof_rgba8(
     const uint8_t *src, uint8_t *dst, uint8_t *mask, size_t pixels,
-    const uint8_t *profile, size_t profileLength, int32_t intent) {
-    if (!src || !dst || !profile || profileLength == 0 || pixels > SIZE_MAX / 4) {
+    const uint8_t *profile, size_t profileLength,
+    const uint8_t *inputProfile, size_t inputProfileLength, int32_t intent) {
+    if (!src || !dst || !profile || profileLength == 0 || !inputProfile || inputProfileLength == 0 || pixels > SIZE_MAX / 4) {
         return -1;
     }
-    cmsHPROFILE input = cmsCreate_sRGBProfile();
+    cmsHPROFILE input = cmsOpenProfileFromMem(inputProfile, static_cast<cmsUInt32Number>(inputProfileLength));
     cmsHPROFILE output = cmsCreate_sRGBProfile();
     cmsHPROFILE proof = cmsOpenProfileFromMem(profile, static_cast<cmsUInt32Number>(profileLength));
     if (!input || !output || !proof || intent < 0 || intent > 3) {

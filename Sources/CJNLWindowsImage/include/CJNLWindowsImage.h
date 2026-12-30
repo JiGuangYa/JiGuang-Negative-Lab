@@ -26,6 +26,7 @@ void jnl_wic_free(void *buffer);
 /// gamut. The function returns zero on success.
 int32_t jnl_lcms_softproof_rgba8(const uint8_t *src, uint8_t *dst, uint8_t *mask,
                                  size_t pixels, const uint8_t *profile, size_t profileLength,
+                                 const uint8_t *inputProfile, size_t inputProfileLength,
                                  int32_t intent);
 
 #ifdef __cplusplus
