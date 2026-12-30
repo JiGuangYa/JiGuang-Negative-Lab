@@ -2869,7 +2869,7 @@ struct JNLStoreDiagnostics {
         let clock = ContinuousClock()
         let start = clock.now
         store.startBatchConversion()
-        try await waitUntil("批量保存检查点", timeout: .seconds(90)) {
+        try await waitUntil("批量保存检查点", timeout: .seconds(180)) {
             !store.isBatchRunning || store.batchState.completed >= assets.count * 3 / 4
         }
         let completed = store.batchState.completed

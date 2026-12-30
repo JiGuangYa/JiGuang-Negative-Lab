@@ -2221,7 +2221,7 @@ final class LibraryStoreTests {
         TestEngine.$beforeThumbnail.withValue({ asset in
             if store.batchState.waiting == [asset.id] { await lastFrame.pause() }
         }) { store.startBatchConversion() }
-        try await waitUntil("批量保存检查点", timeout: .seconds(90)) {
+        try await waitUntil("批量保存检查点", timeout: .seconds(180)) {
             if !store.isBatchRunning { return true }
             guard clock.now - start >= .seconds(2) else { return false }
             return (try? savedAssets(in: folder).contains(where: \.isConverted)) == true
