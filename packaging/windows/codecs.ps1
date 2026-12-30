@@ -90,7 +90,19 @@ lib /nologo /out:lcms2.lib *.obj || exit /b 1
     $generator = if ($vsMajor -ge 18 -and $cmakeHelp -match 'Visual Studio 18 2026') { 'Visual Studio 18 2026' }
                  elseif ($cmakeHelp -match 'Visual Studio 17 2022') { 'Visual Studio 17 2022' }
                  else { throw "No supported Visual Studio CMake generator found for $vsVersion" }
+    $perlCommand = Get-Command perl.exe -ErrorAction SilentlyContinue
+    if (!$perlCommand) {
+        $gitCommand = Get-Command git.exe -ErrorAction SilentlyContinue
+        if ($gitCommand) {
+            $gitUsrPerl = Join-Path (Split-Path (Split-Path $gitCommand.Source -Parent) -Parent) 'usr/bin/perl.exe'
+            if (Test-Path $gitUsrPerl) { $perlCommand = Get-Item $gitUsrPerl }
+        }
+    }
+    if (!$perlCommand) { throw 'Perl is required for libaom. Install Git for Windows or put perl.exe on PATH.' }
+    $nasmCommand = Get-Command nasm.exe -ErrorAction SilentlyContinue
+    if (!$nasmCommand) { throw 'NASM is required for libaom. Install NASM and put nasm.exe on PATH.' }
     cmake.exe -S "$out/libavif-1.2.1" -B $avifBuild -G $generator -A x64 `
+        -DPERL_EXECUTABLE=$perlCommand.Source -DCMAKE_ASM_NASM_COMPILER=$nasmCommand.Source `
         -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DAVIF_BUILD_APPS=OFF `
         -DAVIF_BUILD_TESTS=OFF -DAVIF_BUILD_GDK_PIXBUF=OFF -DAVIF_CODEC_AOM=LOCAL `
         -DAVIF_CODEC_AOM_ENCODE=ON -DAVIF_CODEC_AOM_DECODE=OFF -DAVIF_LIBYUV=OFF `

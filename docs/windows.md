@@ -378,6 +378,10 @@ development, and automatic density anchors can amplify those differences.
 These single scenes do not establish a general camera correction. The
 comparison reports all failures and exits unsuccessfully when any remain.
 
+## AVIF codec build prerequisites
+
+The pinned AVIF encoder build uses the Git for Windows Perl executable (`usr\\bin\\perl.exe`) when `perl.exe` is not already on PATH. NASM must also be installed and available as `nasm.exe` on PATH. `packaging/windows/codecs.ps1` passes both paths explicitly to CMake and fails with a clear prerequisite error when either tool is missing.
+
 ## CI, artifacts and limitations
 
 Two Windows Server 2025 jobs run side by side. One runs the Swift tests, the
