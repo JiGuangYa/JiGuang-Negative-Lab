@@ -110,6 +110,9 @@ extension SmartAlbumHistoryTests {
         let store = library.store, gate = RenderPause()
         let first = store.selectedAssetID
         store.newAlbum(rules: [.init(.filename, .contains, "B")])
+        // The startup loader may already have current thumbnails. Remove the
+        // cache so this explicit load is guaranteed to cross the renderer gate.
+        store.thumbnails.removeAll()
         let loading = Task { @MainActor in
             await TestEngine.$beforeThumbnail.withValue({ _ in await gate.pause() }) {
                 await store.loadThumbnails()
