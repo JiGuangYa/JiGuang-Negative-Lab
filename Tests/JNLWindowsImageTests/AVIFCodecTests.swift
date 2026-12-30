@@ -30,7 +30,8 @@ struct AVIFCodecTests {
         for depth in [8, 10] {
             let recipe = ExportRecipe(format: .avif, jpegQuality: 0.85, avifBitDepth: depth == 10 ? 10 : nil)
             let url = root.appendingPathComponent("r-\(depth).avif")
-            try #require(WindowsImageEncoder.export(request, to: url, recipe: recipe, metadata: nil))
+            let wrote = try WindowsImageEncoder.export(request, to: url, recipe: recipe, metadata: nil)
+            try #require(wrote)
             let image = try WindowsImageDecoder.decode(url: url)
             #expect(image.width == 17 && image.height == 11)
             #expect(Data(contentsOf: url).range(of: Data("xmpmeta".utf8)) == nil)
@@ -52,7 +53,8 @@ struct AVIFCodecTests {
             let recipe = ExportRecipe(format: .avif, colorSpace: .displayP3, jpegQuality: 1,
                                       avifBitDepth: depth, embedsMetadata: false)
             let file = root.appendingPathComponent("ramp-\(depth).avif")
-            try #require(WindowsImageEncoder.export(request, to: file, recipe: recipe, metadata: nil))
+            let wrote = try WindowsImageEncoder.export(request, to: file, recipe: recipe, metadata: nil)
+            try #require(wrote)
             let bytes = try Data(contentsOf: file)
             #expect(pixelDepths(bytes) == Array(repeating: UInt8(depth), count: 3))
             #expect(bytes.range(of: Data("prof".utf8)) != nil)
