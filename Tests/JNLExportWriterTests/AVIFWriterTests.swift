@@ -66,7 +66,7 @@ struct AVIFWriterTests {
         #expect(CGImageDestinationFinalize(destination))
     }
 
-    private func graySamples(_ url: URL, patchWidth: Int, count: Int) throws -> [UInt8] {
+    private func rgbSamples(_ url: URL, patchWidth: Int, count: Int) throws -> [(UInt8, UInt8, UInt8)] {
         let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
         let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
         let context = try #require(CGContext(data: nil, width: image.width, height: image.height,
@@ -75,7 +75,10 @@ struct AVIFWriterTests {
                                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
-        return (0..<count).map { pixels[((patchWidth / 2) + $0 * patchWidth) * 4] }
+        return (0..<count).map { index in
+            let offset = ((patchWidth / 2) + index * patchWidth) * 4
+            return (pixels[offset], pixels[offset + 1], pixels[offset + 2])
+        }
     }
 
     @Test func writesEightAndTenBitProfilesAndHonoursMetadataPrivacy() async throws {
@@ -166,15 +169,18 @@ struct AVIFWriterTests {
                 #expect(try await pipeline.export(asset: asset, to: avif, recipe: avifRecipe, metadata: nil))
                 #expect(try await pipeline.export(asset: asset, to: tiff, recipe: tiffRecipe, metadata: nil))
                 let avifBytes = try Data(contentsOf: avif)
-                #expect(avifBytes.range(of: ICCProfile.gray) != nil)
+                #expect(pixelDepths(avifBytes) == Array(repeating: UInt8(depth), count: 3))
+                #expect(avifBytes.range(of: ICCProfile.data(for: .sRGB)) != nil)
                 let nclx = try #require(nclxBox(avifBytes))
-                #expect(nclx.cp == 2 && nclx.tc == 2 && nclx.mc == 2 && nclx.fullRange)
-                let avifValues = try graySamples(avif, patchWidth: patchWidth, count: 4)
-                let tiffValues = try graySamples(tiff, patchWidth: patchWidth, count: 4)
+                #expect(nclx.cp == 2 && nclx.tc == 2 && nclx.mc == 6 && nclx.fullRange)
+                let avifValues = try rgbSamples(avif, patchWidth: patchWidth, count: 4)
+                let tiffValues = try rgbSamples(tiff, patchWidth: patchWidth, count: 4)
                 let tolerance = depth == 10 ? 4 : 3
                 for (index, pair) in zip(avifValues, tiffValues).enumerated() {
-                    #expect(abs(Int(pair.0) - Int(pair.1)) <= tolerance,
-                            "\(colorSpace) depth \(depth) patch \(index) AVIF/TIFF gray mismatch")
+                    #expect(abs(Int(pair.0.0) - Int(pair.0.1)) <= 1 && abs(Int(pair.0.1) - Int(pair.0.2)) <= 1,
+                            "\(colorSpace) depth \(depth) patch \(index) grayscale AVIF must stay neutral: \(pair.0)")
+                    #expect(abs(Int(pair.0.0) - Int(pair.1.0)) <= tolerance,
+                            "\(colorSpace) depth \(depth) patch \(index) AVIF/TIFF gray mismatch: \(pair.0) vs \(pair.1)")
                 }
             }
         }

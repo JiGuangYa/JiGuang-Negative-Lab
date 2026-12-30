@@ -32,16 +32,20 @@ int32_t jnl_avif_encode_rgba(
     *output = NULL;
     *output_length = 0;
 
-    avifPixelFormat pixel_format = grayscale ? AVIF_PIXEL_FORMAT_YUV400 : AVIF_PIXEL_FORMAT_YUV444;
-    avifImage *image = avifImageCreate(width, height, bits, pixel_format);
+    // Always encode YUV 4:4:4 (neutral U/V midpoint for grayscale). Windows
+    // WIC mishandles monochrome YUV 4:0:0 AV1 streams by decoding non-neutral
+    // chroma (dropping blue to zero), whereas neutral 4:4:4 with a matching
+    // sRGB ICC profile decodes neutrally and matches grayscale TIFF on both
+    // macOS ImageIO and Windows Photos/WIC.
+    avifImage *image = avifImageCreate(width, height, bits, AVIF_PIXEL_FORMAT_YUV444);
     if (!image) return -2;
     // The embedded ICC profile ('prof') is authoritative for primaries and
-    // transfer curve (including Adobe RGB and Gray which have no CICP code).
+    // transfer curve (including Adobe RGB which has no CICP code).
     // Declare the exact BT.601 full-range YUV matrix used by avifImageRGBToYUV
-    // so decoders never guess BT.709 for HD color images.
+    // so decoders never guess BT.709 for HD images.
     image->colorPrimaries = AVIF_COLOR_PRIMARIES_UNSPECIFIED;
     image->transferCharacteristics = AVIF_TRANSFER_CHARACTERISTICS_UNSPECIFIED;
-    image->matrixCoefficients = grayscale ? AVIF_MATRIX_COEFFICIENTS_UNSPECIFIED : AVIF_MATRIX_COEFFICIENTS_BT601;
+    image->matrixCoefficients = AVIF_MATRIX_COEFFICIENTS_BT601;
     image->yuvRange = AVIF_RANGE_FULL;
 
     avifResult result = AVIF_RESULT_OK;

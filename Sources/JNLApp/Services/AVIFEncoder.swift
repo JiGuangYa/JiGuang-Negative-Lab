@@ -61,7 +61,9 @@ enum AVIFEncoder {
                 }
             }
         }
-        let profile = recipe.outputProfile
+        // Grayscale AVIF encodes neutral YUV 4:4:4 for WIC compatibility, so
+        // attach the matching 3-channel sRGB profile (identical TRC to ICCProfile.gray).
+        let profile = gray ? ICCProfile.data(for: .sRGB) : recipe.outputProfile
         let xmp = metadata.map {
             Data($0.xmpPacket(version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String).utf8)
         } ?? Data()

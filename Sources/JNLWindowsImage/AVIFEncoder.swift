@@ -50,7 +50,9 @@ package enum AVIFEncoder {
               pixels.count == width * height * bytesPerPixel else {
             throw RenderError.invalidImage
         }
-        let profile = recipe.outputProfile
+        // Grayscale AVIF encodes neutral YUV 4:4:4 for WIC compatibility, so
+        // attach the matching 3-channel sRGB profile (identical TRC to ICCProfile.gray).
+        let profile = recipe.grayscale == true ? ICCProfile.data(for: .sRGB) : recipe.outputProfile
         let xmp = metadata.map { Data($0.xmpPacket(version: version).utf8) } ?? Data()
         var output: UnsafeMutablePointer<UInt8>?
         var outputLength = 0
