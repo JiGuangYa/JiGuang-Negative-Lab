@@ -73,7 +73,7 @@ struct AVIFCodecTests {
                 // reader is exercised on macOS and in the release probe.
                 try #require(depth == 8 || depth == 10)
                 #expect(bytes.starts(with: [0x00, 0x00, 0x00, 0x1c]))
-                print("WIC AV1 decoder unavailable for AVIF depth \(depth): (error)")
+                print("WIC AV1 decoder unavailable for AVIF depth \(depth): \(error)")
             }
         }
     }
