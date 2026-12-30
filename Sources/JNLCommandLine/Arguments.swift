@@ -49,11 +49,14 @@ struct DevelopArguments {
         overwrite = seen.contains("--overwrite")
         json = seen.contains("--json")
         if let value = values["--format"] {
-            guard let format = ExportFileFormat(rawValue: value) else { throw invalid("--format jpeg|tiff") }
+            guard let format = ExportFileFormat(rawValue: value), format == .jpeg || format == .tiff else {
+                throw invalid("--format jpeg|tiff")
+            }
             recipe = format == .tiff ? .archivalTIFF : .standardJPEG
         }
         if let value = values["--depth"] {
             guard let number = Int(value), let depth = ExportBitDepth(rawValue: number),
+                  ExportBitDepth.allCases.contains(depth),
                   depth == .eight || recipe.format == .tiff else { throw invalid("--depth 8|16 (jpeg 8)") }
             recipe.bitDepth = depth
         }

@@ -84,6 +84,7 @@ struct CommandLineTests {
         for args in [["presets", "--bogus"], ["develop"], ["develop", "scans", "--out", "--json"],
                      develop + ["--bogus"], develop + ["--quality"], develop + ["--quality", "101"],
                      develop + ["--format", "tiff", "--quality", "92"], develop + ["--depth", "16"],
+                     develop + ["--format", "avif"], develop + ["--format", "tiff", "--depth", "10"],
                      develop + ["--long-edge", "0"], develop + ["--suffix", "../escape"],
                      develop + ["--suffix", "--overwrite"], develop + ["--suffix=", "--suffix", "-second"]] {
             let result = try run(root, args)
