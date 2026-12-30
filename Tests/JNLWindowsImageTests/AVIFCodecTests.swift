@@ -123,7 +123,8 @@ struct AVIFCodecTests {
                 case .windowsImagingFailure(let value): UInt32(bitPattern: value)
                 default: UInt32(0)
                 }
-                guard code == 0x8898_2F07 || code == 0x8898_2F50 else { throw error }
+                // Unknown format, component not found, or found without a codec to start (hosted runners).
+                guard [0x8898_2F07, 0x8898_2F50, 0x8898_2F8B].contains(code) else { throw error }
                 // WIC installations without an AV1 decoder still prove the
                 // export path and metadata. The macOS reader covers pixels.
                 let bytes = try Data(contentsOf: avif)

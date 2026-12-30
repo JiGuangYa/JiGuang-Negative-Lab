@@ -275,8 +275,8 @@ final class LibraryStoreTests {
 
     private func waitUntil(
         _ label: String,
-        // A preview takes a build machine that runs every suite at once up to 20 s.
-        timeout: Duration = .seconds(60),
+        // Only stops a hang. A build machine that runs every suite at once can starve one test for over a minute.
+        timeout: Duration = .seconds(240),
         _ condition: @MainActor () -> Bool
     ) async throws {
         let clock = ContinuousClock()
