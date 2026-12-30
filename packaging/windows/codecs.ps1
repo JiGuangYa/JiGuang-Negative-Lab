@@ -85,7 +85,9 @@ lib /nologo /out:lcms2.lib *.obj || exit /b 1
     cmake.exe -S "$out/libavif-1.2.1" -B $avifBuild -G 'Visual Studio 17 2022' -A x64 `
         -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DAVIF_BUILD_APPS=OFF `
         -DAVIF_BUILD_TESTS=OFF -DAVIF_BUILD_GDK_PIXBUF=OFF -DAVIF_CODEC_AOM=LOCAL `
-        -DAVIF_LIBYUV=OFF
+        -DAVIF_CODEC_AOM_ENCODE=ON -DAVIF_CODEC_AOM_DECODE=OFF -DAVIF_LIBYUV=OFF `
+        -DCONFIG_AV1_ENCODER=1 -DCONFIG_AV1_DECODER=0 -DENABLE_DOCS=OFF `
+        -DENABLE_EXAMPLES=OFF -DENABLE_TESTDATA=OFF -DENABLE_TESTS=OFF -DENABLE_TOOLS=OFF
     if ($LASTEXITCODE) { throw 'libavif configure failed' }
     cmake.exe --build $avifBuild --config Release --target avif_static --parallel 4
     if ($LASTEXITCODE) { throw 'libavif build failed' }

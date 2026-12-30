@@ -54,7 +54,12 @@ int32_t jnl_avif_encode_rgba(
     }
 
     const uint8_t *input = rgba;
-    size_t bytes_per_sample = (size_t)(bits / 8);
+    // AVIF's 10-bit RGB API still stores each sample in a native-endian
+    // uint16_t. The renderer's 16-bit surface is full-range 0..65535, while
+    // libavif expects the 10-bit domain 0..1023 for depth 10. Convert while
+    // copying into the tightly packed RGB buffer so both hosts preserve the
+    // ramp instead of truncating every other byte or clipping highlights.
+    size_t bytes_per_sample = bits > 8 ? 2u : 1u;
     avifRGBImage rgb;
     avifRGBImageSetDefaults(&rgb, image);
     rgb.format = AVIF_RGB_FORMAT_RGB;
@@ -72,15 +77,30 @@ int32_t jnl_avif_encode_rgba(
         const uint8_t *source = rgba + i * 4 * bytes_per_sample;
         if (grayscale) {
             for (int c = 0; c < 3; ++c) {
-                memcpy(rgb_pixels + i * 3 * bytes_per_sample + c * bytes_per_sample,
-                       source, bytes_per_sample);
+                uint8_t *target = rgb_pixels + i * 3 * bytes_per_sample + c * bytes_per_sample;
+                if (bits == 10) {
+                    const uint16_t value = (uint16_t)(source[0] | ((uint16_t)source[1] << 8));
+                    const uint16_t sample = (uint16_t)(((uint32_t)value * 1023u + 32767u) / 65535u);
+                    memcpy(target, &sample, sizeof(sample));
+                } else {
+                    memcpy(target, source, bytes_per_sample);
+                }
             }
         } else {
-            memcpy(rgb_pixels + i * 3 * bytes_per_sample, source, 3 * bytes_per_sample);
+            uint8_t *target = rgb_pixels + i * 3 * bytes_per_sample;
+            if (bits == 10) {
+                for (int c = 0; c < 3; ++c) {
+                    const uint16_t value = (uint16_t)(source[c * 2] | ((uint16_t)source[c * 2 + 1] << 8));
+                    const uint16_t sample = (uint16_t)(((uint32_t)value * 1023u + 32767u) / 65535u);
+                    memcpy(target + c * bytes_per_sample, &sample, sizeof(sample));
+                }
+            } else {
+                memcpy(target, source, 3 * bytes_per_sample);
+            }
         }
     }
     rgb.pixels = rgb_pixels;
-    rgb.rowBytes = (size_t)width * 3 * bytes_per_sample;
+    rgb.rowBytes = (uint32_t)((size_t)width * 3 * bytes_per_sample);
     result = avifImageRGBToYUV(image, &rgb);
     free(rgb_pixels);
     if (result != AVIF_RESULT_OK) {

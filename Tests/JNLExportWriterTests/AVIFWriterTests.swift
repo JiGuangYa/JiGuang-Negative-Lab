@@ -8,6 +8,33 @@ import Testing
 
 @Suite(.serialized)
 struct AVIFWriterTests {
+    private func pixelDepths(_ bytes: Data) -> [UInt8] {
+        let marker = Array("pixi".utf8)
+        guard bytes.count >= 13 else { return [] }
+        for offset in 0...(bytes.count - 13) where Array(bytes[offset..<(offset + 4)]) == marker {
+            let count = Int(bytes[offset + 8])
+            let start = offset + 9
+            guard count > 0, start + count <= bytes.count else { continue }
+            return Array(bytes[start..<(start + count)])
+        }
+        return []
+    }
+
+    private func makeRamp(_ url: URL, width: Int = 13, height: Int = 5) throws {
+        let context = try #require(CGContext(data: nil, width: width, height: height,
+                                             bitsPerComponent: 8, bytesPerRow: width * 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        for x in 0..<width {
+            let t = CGFloat(x) / CGFloat(width - 1)
+            context.setFillColor(red: t, green: 0.15 + 0.6 * t, blue: 1 - t, alpha: 1)
+            context.fill(CGRect(x: x, y: 0, width: 1, height: height))
+        }
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try #require(context.makeImage()), nil)
+        #expect(CGImageDestinationFinalize(destination))
+    }
+
     @Test func writesEightAndTenBitProfilesAndHonoursMetadataPrivacy() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -37,6 +64,37 @@ struct AVIFWriterTests {
             } else {
                 #expect(bytes.range(of: Data("xmpmeta".utf8)) != nil)
             }
+        }
+    }
+
+    @Test func independentlyReadsOddRampAndChecksAVIFProperties() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appendingPathComponent("ramp.jpg")
+        try makeRamp(input)
+        for depth in [8, 10] {
+            let recipe = ExportRecipe(format: .avif, colorSpace: .displayP3, jpegQuality: 1,
+                                      avifBitDepth: depth, embedsMetadata: false)
+            let file = root.appendingPathComponent("ramp-\(depth).avif")
+            #expect(try await ImagePipeline().export(asset: FilmAsset(url: input), to: file, recipe: recipe))
+            let bytes = try Data(contentsOf: file)
+            #expect(pixelDepths(bytes) == Array(repeating: UInt8(depth), count: 3))
+            #expect(bytes.range(of: Data("prof".utf8)) != nil)
+            #expect(bytes.range(of: Data("xmpmeta".utf8)) == nil)
+
+            let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(image.width == 13)
+            #expect(image.height == 5)
+            let context = try #require(CGContext(data: nil, width: image.width, height: image.height,
+                                                 bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                                 bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+            let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+            #expect(Int(pixels[0]) + 24 < Int(pixels[(image.width - 1) * 4]))
+            #expect(Int(pixels[2]) > Int(pixels[(image.width - 1) * 4 + 2]) + 24)
         }
     }
 }

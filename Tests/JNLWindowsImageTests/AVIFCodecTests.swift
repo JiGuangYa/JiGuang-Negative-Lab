@@ -7,6 +7,18 @@ import Testing
 
 @Suite("AVIF Windows codec")
 struct AVIFCodecTests {
+    private func pixelDepths(_ bytes: Data) -> [UInt8] {
+        let marker = Array("pixi".utf8)
+        guard bytes.count >= 13 else { return [] }
+        for offset in 0...(bytes.count - 13) where Array(bytes[offset..<(offset + 4)]) == marker {
+            let count = Int(bytes[offset + 8])
+            let start = offset + 9
+            guard count > 0, start + count <= bytes.count else { continue }
+            return Array(bytes[start..<(start + count)])
+        }
+        return []
+    }
+
     @Test func exportsBothDepthsAndWICReadsTheResult() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -22,6 +34,34 @@ struct AVIFCodecTests {
             let image = try WindowsImageDecoder.decode(url: url)
             #expect(image.width == 17 && image.height == 11)
             #expect(Data(contentsOf: url).range(of: Data("xmpmeta".utf8)) == nil)
+        }
+    }
+
+    @Test func independentlyReadsOddRampAndChecksAVIFProperties() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let width = 13, height = 5
+        let source = try LinearImage(width: width, height: height, pixels: (0..<(width * height)).map { index in
+            let x = index % width
+            let t = Float(x) / Float(width - 1)
+            return SIMD4<Float>(t, 0.15 + 0.6 * t, 1 - t, 1)
+        })
+        let request = RenderRequest(source: source, isConverted: false)
+        for depth in [8, 10] {
+            let recipe = ExportRecipe(format: .avif, colorSpace: .displayP3, jpegQuality: 1,
+                                      avifBitDepth: depth, embedsMetadata: false)
+            let file = root.appendingPathComponent("ramp-\(depth).avif")
+            #expect(try WindowsImageEncoder.export(request, to: file, recipe: recipe, metadata: nil))
+            let bytes = try Data(contentsOf: file)
+            #expect(pixelDepths(bytes) == Array(repeating: UInt8(depth), count: 3))
+            #expect(bytes.range(of: Data("prof".utf8)) != nil)
+            #expect(bytes.range(of: Data("xmpmeta".utf8)) == nil)
+            let image = try WindowsImageDecoder.decode(url: file)
+            #expect(image.width == width)
+            #expect(image.height == height)
+            #expect(Int(image.pixels[0]) + 24 < Int(image.pixels[(width - 1) * 4]))
+            #expect(Int(image.pixels[2]) > Int(image.pixels[(width - 1) * 4 + 2]) + 24)
         }
     }
 }
