@@ -1,5 +1,6 @@
 import CJNLWindowsImage
 import Foundation
+import JNLCore
 import JNLRender
 import JNLStudio
 import JNLStudioBridge
