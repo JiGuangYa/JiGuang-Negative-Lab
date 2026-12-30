@@ -110,16 +110,17 @@ extension SmartAlbumHistoryTests {
         let store = library.store, gate = RenderPause()
         let first = store.selectedAssetID
         store.newAlbum(rules: [.init(.filename, .contains, "B")])
-        #if JNL_STORE_DIAGNOSTICS
-        store.beforeThumbnailLoad = { await gate.pause() }
-        #endif
-        let writing = Task { @MainActor in
-            await store.saveAlbumDraft(name: "Second")
+        let loading = Task { @MainActor in
+            await TestEngine.$beforeThumbnail.withValue({ _ in await gate.pause() }) {
+                await store.loadThumbnails()
+            }
         }
         defer { gate.resume() }
         try await waitFor { gate.isWaiting }
+        let writing = Task { @MainActor in await store.saveAlbumDraft(name: "Second") }
         library.undo()
         gate.resume()
+        #expect(await loading.value)
         #expect(await writing.value)
         #expect(store.smartAlbums.isEmpty && store.selectedSection == .roll && store.selectedAssetID == first)
         #expect(store.statusNotice.parts.first?.key == "studio.undone")
