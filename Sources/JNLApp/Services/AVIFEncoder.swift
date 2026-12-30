@@ -1,3 +1,4 @@
+#if canImport(CJNLAVIF)
 import CJNLAVIF
 import CoreImage
 import Foundation
@@ -70,3 +71,11 @@ enum AVIFEncoder {
         return true
     }
 }
+
+#else
+import Foundation
+import JNLCore
+final class AVIFEncoder {
+    static func write(_ image: Any, context: Any, to destination: URL, recipe: ExportRecipe, metadata: ExportMetadata?, colorSpace: Any) throws -> Bool { throw ImagePipelineError.renderFailed }
+}
+#endif
