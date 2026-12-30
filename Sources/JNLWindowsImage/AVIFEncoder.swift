@@ -26,18 +26,35 @@ package enum AVIFEncoder {
         var pixels = Data()
         let info = try Renderer.streamExport(request, tileRows: 64) { first, tile in
             try Task.checkCancellation()
+            guard first == height, tile.width > 0, tile.height > 0 else {
+                throw RenderError.invalidImage
+            }
             if first == 0 {
                 width = tile.width
-                height = tile.height
-                guard width > 0, height > 0, Int64(width) * Int64(height) <= 100_000_000 else {
-                    throw RenderError.invalidImage
-                }
-                pixels.reserveCapacity(width * height * (bits == 10 ? 8 : 4))
             }
             guard tile.width == width else { throw RenderError.invalidImage }
+            height += tile.height
+            guard width <= 16_384, height <= 16_384, Int64(width) * Int64(height) <= 100_000_000 else {
+                throw RenderError.invalidImage
+            }
             pixels.append(tile.data)
         }
         guard info.fullSize.width == width, info.fullSize.height == height else {
+            throw RenderError.invalidImage
+        }
+        return try writePixels(pixels, width: width, height: height, bits: bits,
+                               to: url, recipe: recipe, metadata: metadata, version: version)
+    }
+
+    @discardableResult
+    package static func writePixels(
+        _ pixels: Data, width: Int, height: Int, bits: Int,
+        to url: URL, recipe: ExportRecipe, metadata: ExportMetadata?, version: String?
+    ) throws -> Bool {
+        let bytesPerPixel = bits == 10 ? 8 : 4
+        guard width > 0, height > 0, width <= 16_384, height <= 16_384,
+              Int64(width) * Int64(height) <= 100_000_000,
+              pixels.count == width * height * bytesPerPixel else {
             throw RenderError.invalidImage
         }
         let profile = recipe.outputProfile

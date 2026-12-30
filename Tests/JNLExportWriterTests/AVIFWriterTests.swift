@@ -179,4 +179,34 @@ struct AVIFWriterTests {
             }
         }
     }
+
+    @Test func tallAndSequenceAVIFPreserveDimensionsAndColors() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let width = 16, height = 140
+        var rgba = Data(count: width * height * 4)
+        rgba.withUnsafeMutableBytes { dst in
+            for i in 0..<(width * height) {
+                dst[i * 4] = 240; dst[i * 4 + 1] = 20; dst[i * 4 + 2] = 20; dst[i * 4 + 3] = 255
+            }
+        }
+        let pixels = try SequencePixels(width: width, height: height, depth: .eight, data: rgba)
+        let pipeline = ImagePipeline()
+        for depth in [8, 10] {
+            let recipe = ExportRecipe(format: .avif, colorSpace: .sRGB, jpegQuality: 1,
+                                      avifBitDepth: depth, embedsMetadata: false)
+            let url = root.appendingPathComponent("seq-\(depth).avif")
+            try await pipeline.writeSequence(pixels, to: url, recipe: recipe)
+            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(image.width == width && image.height == height)
+            let ctx = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                             bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            let out = try #require(ctx.data).assumingMemoryBound(to: UInt8.self)
+            #expect(out[0] > 220 && out[1] < 35 && out[2] < 35)
+        }
+    }
 }
