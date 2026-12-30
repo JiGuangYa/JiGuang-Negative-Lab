@@ -47,6 +47,8 @@ import Testing
         #expect(FrameSequenceLayout(large, settings: .init(), limit: 6000)?.width == 6000)
         #expect(FrameSequenceLayout([half, half], settings: .init(gap: -1)) == nil)
         #expect(FrameSequenceLayout([half, half], settings: .init(gap: Int.max)) == nil)
+        #expect(!FrameSequenceSettings(format: .avif).valid)
+        #expect(FrameSequenceLayout([half, half], settings: .init(format: .avif)) == nil)
     }
 
     @Test func tinyCellsAverageFineDetailAtBothDepths() throws {

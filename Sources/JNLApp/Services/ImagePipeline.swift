@@ -1285,6 +1285,7 @@ actor ImagePipeline: StudioSourceReader {
     }
 
     func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) throws {
+        guard FrameSequenceSettings.formats.contains(recipe.format) else { throw ImagePipelineError.renderFailed }
         defer { context.clearCaches() }
         let image = CIImage(bitmapData: pixels.data, bytesPerRow: pixels.width * (pixels.depth.rawValue / 2),
                             size: CGSize(width: pixels.width, height: pixels.height),

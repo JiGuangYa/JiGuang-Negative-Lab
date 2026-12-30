@@ -174,25 +174,7 @@ package enum WindowsImageEncoder {
     }
     /// A finished strip has no donor of camera EXIF or catalogue metadata.
     package static func writeSequence(_ pixels: SequencePixels, to url: URL, recipe: ExportRecipe) throws {
-        if recipe.format == .avif {
-            let bytesPerPixel = pixels.depth == .sixteen ? 8 : 4
-            let denominator: Float = pixels.depth == .sixteen ? 65535 : 255
-            var request = RenderRequest(
-                source: try LinearImage(width: pixels.width, height: pixels.height,
-                                       pixels: pixels.data.withUnsafeBytes { bytes in
-                                           (0..<(pixels.width * pixels.height)).map { i in
-                                               let offset = i * bytesPerPixel
-                                               return SIMD4<Float>(
-                                                   pixels.depth == .sixteen ? Float(bytes.loadUnaligned(fromByteOffset: offset, as: UInt16.self)) / denominator : Float(bytes[offset]) / denominator,
-                                                   pixels.depth == .sixteen ? Float(bytes.loadUnaligned(fromByteOffset: offset + 2, as: UInt16.self)) / denominator : Float(bytes[offset + 1]) / denominator,
-                                                   pixels.depth == .sixteen ? Float(bytes.loadUnaligned(fromByteOffset: offset + 4, as: UInt16.self)) / denominator : Float(bytes[offset + 2]) / denominator,
-                                                   1
-                                               )
-                                           }
-                                       }), target: .export(recipe))
-            _ = try AVIFEncoder.export(request, to: url, recipe: recipe, metadata: nil, version: nil)
-            return
-        }
+        guard FrameSequenceSettings.formats.contains(recipe.format) else { throw RenderError.invalidSettings }
         _ = try write(to: url, recipe: recipe, metadata: nil, version: nil, kind: recipe.format == .jpeg ? 0 : 1,
                       sourceURL: nil) { start, write, rows in
             try start(pixels.width, pixels.height)

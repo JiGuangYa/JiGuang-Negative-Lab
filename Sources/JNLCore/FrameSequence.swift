@@ -12,6 +12,7 @@ public struct FrameSequenceSettings: Codable, Hashable, Sendable {
 
     public static let counts = 2...6
     public static let gaps = 0...20
+    public static let formats: [ExportFileFormat] = [.jpeg, .tiff]
     public static let previewEdge = 1600
     public static let sourcePixels = 80_000_000
     public static let outputPixels = 48_000_000
@@ -27,7 +28,7 @@ public struct FrameSequenceSettings: Codable, Hashable, Sendable {
     }
 
     public var valid: Bool {
-        Self.gaps.contains(gap) && (longEdge.map(ExportRecipe.longEdgeRange.contains) ?? true)
+        Self.gaps.contains(gap) && Self.formats.contains(format) && (longEdge.map(ExportRecipe.longEdgeRange.contains) ?? true)
     }
 
     /// Only the picture and its colour profile. In particular there is no

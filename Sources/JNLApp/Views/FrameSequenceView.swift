@@ -145,7 +145,7 @@ struct FrameSequenceView: View {
                 }
             }
             Picker(text("export.format", "文件格式"), selection: binding(\.format)) {
-                ForEach(StudioOptions.formats) { format in
+                ForEach(FrameSequenceSettings.formats) { format in
                     Text(verbatim: format == .jpeg ? "JPEG" : "TIFF · 16-bit").tag(format)
                 }
             }

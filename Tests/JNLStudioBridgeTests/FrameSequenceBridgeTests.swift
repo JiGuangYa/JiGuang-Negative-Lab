@@ -64,6 +64,11 @@ struct FrameSequenceBridgeTests {
         #expect(s.sizes["sequence"] == [64, 128])
         let bad = try await s.send("command", ["type": "photoPrint", "action": "undoSequence", "token": UUID().uuidString])
         #expect(bad?["ok"] as? Bool == false)
+        let badFormat = try await s.send("command", [
+            "type": "photoPrint", "action": "changeSequence", "token": token,
+            "sequence": ["gap": 0, "vertical": true, "background": "charcoal", "format": "avif", "colorSpace": "sRGB"]
+        ])
+        #expect(badFormat?["ok"] as? Bool == false)
         #expect(s.bridge.snapshot().photoPrint?.sequence?.revision == draft.revision)
         let printer = SequencePrinter()
         s.platform.startPrinting = { pages in

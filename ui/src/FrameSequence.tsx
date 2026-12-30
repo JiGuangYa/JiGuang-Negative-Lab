@@ -121,7 +121,7 @@ export function FrameSequence({ draft, printed }: { draft: FrameSequenceState; p
           <hr />
           <Pick label={t('export.size')} value={String(settings.longEdge ?? 0)} options={['0', ...sizes.map(String)]}
             format={(v) => v === '0' ? t('full') : t('pixels', v)} change={(v) => change({ longEdge: +v || undefined })} />
-          <Pick label={t('export.format')} value={settings.format} options={formats}
+          <Pick label={t('export.format')} value={settings.format} options={formats.filter((f) => f !== 'avif')}
             format={(v) => v === 'jpeg' ? 'JPEG' : 'TIFF · ' + t('bitDepth', 16)} change={(format) => change({ format })} />
           <Pick label={t('export.colorspace')} value={settings.colorSpace} options={spaces} change={(colorSpace) => change({ colorSpace })} />
           <Slider label={t('photoprint.margin') + ' (mm)'} range={printMargin} value={margin}
