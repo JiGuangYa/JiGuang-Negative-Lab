@@ -196,6 +196,7 @@ actor TestEngine: StudioImageEngine {
     /// What a camera saw, for joining shots: linear sRGB per pixel.
     private var shots: [String: @Sendable (Int, Int) -> SIMD3<Float>] = [:]
     private(set) var shotFlatFields: [UUID?] = []
+    @TaskLocal static var beforeBracketShot: (@MainActor @Sendable (FilmAsset) async -> Void)?
     func record(shot: @escaping @Sendable (Int, Int) -> SIMD3<Float>, forFile name: String) { shots[name] = shot }
     func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot {
         guard let shot = shots[asset.url.lastPathComponent] else { throw StitchProblem.unreadable }
@@ -203,6 +204,18 @@ actor TestEngine: StudioImageEngine {
         let width = 240, height = 160
         let writer = try StitchShotWriter(width: width, height: height, file: file)
         var pixels: [Float] = []
+        for y in 0..<height { for x in 0..<width { let c = shot(x, y); pixels += [c.x, c.y, c.z, 1] } }
+        try pixels.withUnsafeBufferPointer { try writer.append($0) }
+        return try writer.finish()
+    }
+    func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> ExposureBracketShot {
+        await Self.beforeBracketShot?(asset)
+        guard let shot = shots[asset.url.lastPathComponent] else { throw ExposureBracketProblem.partial }
+        shotFlatFields.append(flatFieldProfile?.effectiveRenderRevision)
+        let width = 160, height = 128
+        let writer = try ExposureBracketShotWriter(width: width, height: height, file: file)
+        var pixels: [Float] = []
+        pixels.reserveCapacity(width * height * 4)
         for y in 0..<height { for x in 0..<width { let c = shot(x, y); pixels += [c.x, c.y, c.z, 1] } }
         try pixels.withUnsafeBufferPointer { try writer.append($0) }
         return try writer.finish()

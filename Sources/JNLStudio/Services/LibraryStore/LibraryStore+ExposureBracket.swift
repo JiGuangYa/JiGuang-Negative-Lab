@@ -43,7 +43,7 @@ struct ExposureBracketReview: Sendable {
         }
     }
 
-    func preflight(work: URL, free: @Sendable (URL) -> Int?, reader: any StudioImageEngine) async throws -> [FilmAsset] {
+    @concurrent func preflight(work: URL, free: @Sendable (URL) -> Int?, reader: any StudioImageEngine) async throws -> [FilmAsset] {
         try checkFiles()
         var verified = originals
         var total = 0, largest = 0
@@ -220,35 +220,48 @@ package extension LibraryStore {
         let info = LinearTIFF.Info(software: "JiGuang Negative Lab",
                                    description: "Exposure bracket: " + review.draft.names.joined(separator: ", "),
                                    date: ExportMetadata.scanTime(review.originals[0].capturedAt))
+        let all = shots
+        shots = []
         let (steps, feed) = AsyncStream.makeStream(of: Double.self, bufferingPolicy: .bufferingNewest(1))
         let task = Task.detached(priority: .userInitiated) {
             defer { feed.finish() }
-            return try ExposureBracketNegative.write(shots, to: hidden, info: info, progress: { step in feed.yield(step) })
+            return try ExposureBracketNegative.write(all, to: hidden, info: info, progress: { step in feed.yield(step) })
         }
         let result = try await withTaskCancellationHandler {
             for await step in steps { progress(25 + Int(75 * step)) }
             return try await task.value
         } onCancel: { task.cancel() }
         try Task.checkCancellation()
-        _ = result
-        _ = try OriginalIdentity(hidden)
+        guard let staged = SourceFileRevision(hidden),
+              staged.size > Int64(result.registration.width * result.registration.height * 6) else {
+            throw ExposureBracketProblem.partial
+        }
         let imported = await pipeline.importSources([hidden])
-        guard var picture = imported.first, picture.originalFileInfo != nil else { throw ExposureBracketProblem.partial }
-        let now = review.draft.ids.compactMap(asset(withID:))
-        guard now.count == review.draft.ids.count, now.allSatisfy({ $0.trashedAt == nil }), canEditRecords,
-              let place = location(of: review.draft.ids[0]) else { throw CancellationError() }
+        guard SourceFileRevision(hidden) == staged,
+              var picture = imported.first, picture.originalFileInfo != nil else { throw ExposureBracketProblem.partial }
+        guard validExposureBracket(review), let place = location(of: review.draft.ids[0]) else {
+            throw ExposureBracketFailure.changed
+        }
         let first = rolls[place.roll].assets[place.asset]
         let stem = first.filenameStem + "-" + L10n.catalogueTitle("bracket.suffix", fallback: "包围曝光")
-        var target = review.parent.appendingPathComponent(stem + ".tif"), number = 2
-        while files.fileExists(atPath: target.path) {
-            target = review.parent.appendingPathComponent("\(stem)-\(number).tif")
-            number += 1
+        var target: URL?
+        for number in 1...1000 {
+            let candidate = review.parent.appendingPathComponent(number == 1 ? "\(stem).tif" : "\(stem)-\(number).tif")
+            do {
+                try review.directory.check(review.parent)
+                try VerifiedStorage.publish(hidden, to: candidate, replace: false)
+                target = candidate
+                break
+            } catch where Self.isBracketNameCollision(error) {
+                continue
+            }
         }
-        try files.moveItem(at: hidden, to: target)
+        guard let target else { throw ExposureBracketFailure.changed }
         guard registerUndo(.init("command.exposureBracket", fallback: "合成包围曝光底片")) else {
             try? files.removeItem(at: target)
             throw CancellationError()
         }
+        if tether != nil { tetherWatch.finish(target) }
         finishSpatialEditing(silent: true)
         isEditingFilmAperture = false
         isShowingOriginal = false
@@ -279,6 +292,13 @@ package extension LibraryStore {
             if selectedAssetID == picture.id { repeatAnswer(answer) }
         }
         return [target]
+    }
+
+    private static func isBracketNameCollision(_ error: Error) -> Bool {
+        if let posix = error as? POSIXError, posix.code == .EEXIST { return true }
+        if let cocoa = error as? CocoaError, cocoa.code == .fileWriteFileExists { return true }
+        let ns = error as NSError
+        return ns.domain == "Win32" && (ns.code == 80 || ns.code == 183)
     }
 }
 
