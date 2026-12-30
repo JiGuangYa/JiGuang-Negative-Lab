@@ -115,8 +115,10 @@ package extension LibraryStore {
                 }
                 // Start large sets at a safe, explicit long edge. Full size
                 // remains available when a change of direction makes it fit.
-                if photoPrint?.sequence?.layout == nil {
-                    photoPrint?.sequence?.settings.longEdge = StudioOptions.longEdges.first
+                if var session = photoPrint, var sequence = session.sequence, sequence.layout == nil {
+                    sequence.settings.longEdge = StudioOptions.longEdges.first
+                    session.sequence = sequence
+                    photoPrint = session
                 }
             } catch {
                 guard photoPrint?.sequence?.token == draft.token else { return }
