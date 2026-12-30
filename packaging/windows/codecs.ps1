@@ -85,9 +85,11 @@ lib /nologo /out:lcms2.lib *.obj || exit /b 1
     # Hosted Windows images may carry VS 18 (2026) while the laptop uses VS 17.
     # Select an installed CMake generator instead of assuming one year.
     $cmakeHelp = (cmake.exe --help | Out-String)
-    $generator = if ($cmakeHelp -match 'Visual Studio 18 2026') { 'Visual Studio 18 2026' }
+    $vsVersion = (& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationVersion).Trim()
+    $vsMajor = if ($vsVersion -match '^(\d+)') { [int]$Matches[1] } else { 0 }
+    $generator = if ($vsMajor -ge 18 -and $cmakeHelp -match 'Visual Studio 18 2026') { 'Visual Studio 18 2026' }
                  elseif ($cmakeHelp -match 'Visual Studio 17 2022') { 'Visual Studio 17 2022' }
-                 else { throw 'No supported Visual Studio CMake generator found' }
+                 else { throw "No supported Visual Studio CMake generator found for $vsVersion" }
     cmake.exe -S "$out/libavif-1.2.1" -B $avifBuild -G $generator -A x64 `
         -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DAVIF_BUILD_APPS=OFF `
         -DAVIF_BUILD_TESTS=OFF -DAVIF_BUILD_GDK_PIXBUF=OFF -DAVIF_CODEC_AOM=LOCAL `
