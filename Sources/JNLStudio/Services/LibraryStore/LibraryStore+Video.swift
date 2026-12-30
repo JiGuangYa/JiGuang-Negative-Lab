@@ -127,12 +127,12 @@ package extension LibraryStore {
             producer.cancel()
             _ = await producer.result
             try Task.checkCancellation()
+            guard videoExportToken == token else { throw CancellationError() }
             guard FileManager.default.fileExists(atPath: temporary.path),
                   let size = try? FileManager.default.attributesOfItem(atPath: temporary.path)[.size] as? NSNumber,
                   size.intValue > 64 else { throw SlideshowVideoError.invalidOutput }
             // The final move is the only operation that exposes the output.
             try FileManager.default.moveItem(at: temporary, to: destination)
-            guard videoExportToken == token else { return }
             videoExport = SlideshowVideoState(phase: .completed, progress: 1, output: destination.path,
                                               count: snapshots.count, settings: settings)
         } catch is CancellationError {
@@ -227,8 +227,8 @@ package extension LibraryStore {
     private func videoStem(for assets: [FilmAsset], title: String) -> String {
         let raw = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? (assets.first.flatMap { location(of: $0.id).map { rolls[$0.roll].name } } ?? "Slideshow") : title
-        let cleaned = raw.map { "\\/:*?\"<>|".contains($0) ? "_" : $0 }
-        return cleaned.isEmpty ? "Slideshow" : String(cleaned.prefix(120))
+        let cleaned = ExportFilenameTemplate.sanitizedComponent(raw)
+        return cleaned.isEmpty ? "Slideshow" : cleaned
     }
 
     private func uniqueVideoURL(folder: URL, stem: String, ext: String) -> URL {

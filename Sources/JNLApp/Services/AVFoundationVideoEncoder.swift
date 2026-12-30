@@ -40,12 +40,15 @@ final class AVFoundationVideoEncoder: @unchecked Sendable, StudioVideoEncoder {
         guard writer.startWriting() else { throw writer.error ?? SlideshowVideoError.failed("AVAssetWriter could not start") }
         writer.startSession(atSourceTime: .zero)
         var lastTime: Int64 = -1
+        var lastEndTime: Int64 = 0
+        var frameCount = 0
         do {
             for try await frame in frames {
                 try Task.checkCancellation()
                 guard frame.raster.width == output.width, frame.raster.height == output.height,
                       frame.presentationTime > lastTime else { throw SlideshowVideoError.invalidOutput }
                 lastTime = frame.presentationTime
+                lastEndTime = frame.presentationTime + max(1, frame.duration)
                 while !input.isReadyForMoreMediaData {
                     try await Task.sleep(for: .milliseconds(2))
                 }
@@ -55,13 +58,24 @@ final class AVFoundationVideoEncoder: @unchecked Sendable, StudioVideoEncoder {
                 guard adaptor.append(pixel, withPresentationTime: CMTime(value: frame.presentationTime, timescale: 600)) else {
                     throw writer.error ?? SlideshowVideoError.failed("AVAssetWriter rejected a frame")
                 }
+                frameCount += 1
             }
+            try Task.checkCancellation()
+            guard frameCount > 0 else { throw SlideshowVideoError.invalidOutput }
             input.markAsFinished()
-            try await finish(writer)
+            writer.endSession(atSourceTime: CMTime(value: lastEndTime, timescale: 600))
+            let writerBox = UncheckedWriter(writer)
+            try await withTaskCancellationHandler {
+                try await finish(writerBox.writer)
+            } onCancel: {
+                writerBox.writer.cancelWriting()
+            }
+            try Task.checkCancellation()
             guard writer.status == .completed else { throw writer.error ?? SlideshowVideoError.invalidOutput }
             progress(1)
         } catch {
             writer.cancelWriting()
+            try? FileManager.default.removeItem(at: destination)
             throw error
         }
     }
@@ -90,6 +104,11 @@ final class AVFoundationVideoEncoder: @unchecked Sendable, StudioVideoEncoder {
             }
         }
         return pixel
+    }
+
+    private struct UncheckedWriter: @unchecked Sendable {
+        let writer: AVAssetWriter
+        init(_ writer: AVAssetWriter) { self.writer = writer }
     }
 
     private func finish(_ writer: AVAssetWriter) async throws {

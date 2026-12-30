@@ -6,19 +6,32 @@
 #include <mfreadwrite.h>
 #include <vector>
 
+struct MFGuard {
+    bool active = false;
+    HRESULT start() {
+        HRESULT hr = MFStartup(MF_VERSION, MFSTARTUP_FULL);
+        active = SUCCEEDED(hr);
+        return hr;
+    }
+    ~MFGuard() {
+        if (active) MFShutdown();
+    }
+};
+
 struct JNLVideoWriter {
     Apartment apartment;
+    MFGuard mf;
     ComPtr<IMFSinkWriter> sink;
     DWORD stream = 0;
     uint32_t width = 0, height = 0, frameRate = 0;
     bool committed = false;
+    bool createdFile = false;
 
     HRESULT open(const wchar_t *path, uint32_t w, uint32_t h, uint32_t fps) {
         if (!path || !w || !h || !fps || (w & 1) || (h & 1)) return E_INVALIDARG;
-        HRESULT status = MFStartup(MF_VERSION, MFSTARTUP_FULL);
-        if (FAILED(status)) return status;
-        status = MFCreateSinkWriterFromURL(path, nullptr, nullptr, &sink);
-        if (FAILED(status)) { MFShutdown(); return status; }
+        CHECK(mf.start());
+        CHECK(MFCreateSinkWriterFromURL(path, nullptr, nullptr, &sink));
+        createdFile = true;
         ComPtr<IMFMediaType> output, input;
         CHECK(MFCreateMediaType(&output));
         CHECK(output->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video));
@@ -52,7 +65,12 @@ int32_t jnl_video_create(const uint16_t *path, uint32_t width, uint32_t height, 
     *writer = new(std::nothrow) JNLVideoWriter;
     if (!*writer) return E_OUTOFMEMORY;
     HRESULT status = (*writer)->open(reinterpret_cast<const wchar_t *>(path), width, height, frame_rate);
-    if (FAILED(status)) { delete *writer; *writer = nullptr; }
+    if (FAILED(status)) {
+        const bool created = (*writer)->createdFile;
+        delete *writer;
+        *writer = nullptr;
+        if (created) DeleteFileW(reinterpret_cast<const wchar_t *>(path));
+    }
     return status;
 }
 
@@ -91,9 +109,6 @@ int32_t jnl_video_commit(JNLVideoWriter *writer) {
 }
 
 void jnl_video_close(JNLVideoWriter *writer) {
-    if (!writer) return;
-    writer->sink.Reset();
-    MFShutdown();
     delete writer;
 }
 
@@ -102,18 +117,17 @@ int32_t jnl_video_probe(const uint16_t *path, uint32_t expected_width, uint32_t 
     if (!path || !has_audio || !decoded_frames) return E_INVALIDARG;
     *has_audio = 0;
     *decoded_frames = 0;
-    HRESULT startup = MFStartup(MF_VERSION, MFSTARTUP_FULL);
-    if (FAILED(startup)) return startup;
+    MFGuard mf;
+    CHECK(mf.start());
     ComPtr<IMFSourceReader> reader;
-    HRESULT status = MFCreateSourceReaderFromURL(reinterpret_cast<const wchar_t *>(path), nullptr, &reader);
-    if (FAILED(status)) { MFShutdown(); return status; }
+    CHECK(MFCreateSourceReaderFromURL(reinterpret_cast<const wchar_t *>(path), nullptr, &reader));
     DWORD videoStream = MF_SOURCE_READER_INVALID_STREAM_INDEX;
     UINT32 width = 0, height = 0;
     for (DWORD stream = 0; stream < 32; ++stream) {
         ComPtr<IMFMediaType> native;
-        status = reader->GetNativeMediaType(stream, 0, &native);
+        HRESULT status = reader->GetNativeMediaType(stream, 0, &native);
         if (status == MF_E_INVALIDSTREAMNUMBER || status == MF_E_NO_MORE_TYPES) break;
-        if (FAILED(status)) { MFShutdown(); return status; }
+        if (FAILED(status)) return status;
         GUID major{};
         if (FAILED(native->GetGUID(MF_MT_MAJOR_TYPE, &major))) continue;
         if (major == MFMediaType_Audio) *has_audio = 1;
@@ -122,7 +136,7 @@ int32_t jnl_video_probe(const uint16_t *path, uint32_t expected_width, uint32_t 
             MFGetAttributeSize(native.Get(), MF_MT_FRAME_SIZE, &width, &height);
         }
     }
-    if (videoStream == MF_SOURCE_READER_INVALID_STREAM_INDEX) { MFShutdown(); return MF_E_INVALIDMEDIATYPE; }
+    if (videoStream == MF_SOURCE_READER_INVALID_STREAM_INDEX) return MF_E_INVALIDMEDIATYPE;
     ComPtr<IMFMediaType> decoded;
     CHECK(MFCreateMediaType(&decoded));
     CHECK(decoded->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video));
@@ -135,13 +149,11 @@ int32_t jnl_video_probe(const uint16_t *path, uint32_t expected_width, uint32_t 
     LONGLONG timestamp = 0;
     while (true) {
         ComPtr<IMFSample> sample;
-        status = reader->ReadSample(MF_SOURCE_READER_ANY_STREAM, 0, &streamIndex, &flags, &timestamp, &sample);
-        if (FAILED(status)) { MFShutdown(); return status; }
+        CHECK(reader->ReadSample(MF_SOURCE_READER_ANY_STREAM, 0, &streamIndex, &flags, &timestamp, &sample));
         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
         if (sample && streamIndex == videoStream) ++*decoded_frames;
     }
     const bool matches = *has_audio == 0 && width == expected_width && height == expected_height &&
                          static_cast<uint32_t>(*decoded_frames) == expected_frames;
-    MFShutdown();
     return matches ? S_OK : S_FALSE;
 }
