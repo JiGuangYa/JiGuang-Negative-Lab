@@ -64,7 +64,7 @@ git tag -a v0.19.0 -m "JiGuang Negative Lab 0.19.0"
 8. 上传临时清单，先把磁盘映像改名为网站下载按钮指向的 `JiGuang-Negative-Lab.dmg`，再把清单改名为 `update.json`。
 9. 核对服务器返回的 build、zip 内容，以及磁盘映像的 SHA-256 和 `Content-Length`。
 
-默认目标是 `root@64.81.112.34:/var/www/updates/negative-lab/`。nginx 把 `https://apps.jiguang.fun/updates/` 映射到 `/var/www/updates/`（配置副本在 `../jiguang-apps/deploy/nginx/apps.jiguang.fun.conf`）：`update.json` 和固定名字的 `.dmg` 不缓存，zip 缓存一年，所以 zip 文件名必须带版本号和 build。`UPDATE_SSH_TARGET`、`UPDATE_REMOTE_DIR`（必须位于 `/var/www/updates/` 下）和 `UPDATE_FEED_URL` 可覆盖这三项，例如端到端测试用的 `negative-lab-e2e`：
+默认目标是 `root@apps.jiguang.fun:/var/www/updates/negative-lab/`。nginx 把 `https://apps.jiguang.fun/updates/` 映射到 `/var/www/updates/`（配置副本在 `../jiguang-apps/deploy/nginx/apps.jiguang.fun.conf`）：`update.json` 和固定名字的 `.dmg` 不缓存，zip 缓存一年，所以 zip 文件名必须带版本号和 build。`UPDATE_SSH_TARGET`、`UPDATE_REMOTE_DIR`（必须位于 `/var/www/updates/` 下）和 `UPDATE_FEED_URL` 可覆盖这三项，例如端到端测试用的 `negative-lab-e2e`：
 
 ```bash
 UPDATE_REMOTE_DIR=/var/www/updates/negative-lab-e2e \

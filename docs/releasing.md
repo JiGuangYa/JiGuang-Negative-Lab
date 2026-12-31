@@ -156,7 +156,7 @@ To publish the reviewed update, run the command without the flag.
 This repeats all local checks and requires a higher build than the published
 one. It then signs the zip, uploads it as
 `JiGuang-Negative-Lab-<version>-<build>.zip` to
-`root@64.81.112.34:/var/www/updates/negative-lab/` and verifies the SHA-256 of
+`root@apps.jiguang.fun:/var/www/updates/negative-lab/` and verifies the SHA-256 of
 the staged disk image. After both uploads succeed, it renames the image to
 `JiGuang-Negative-Lab.dmg` for the website, then renames the manifest to
 `update.json`. It checks the served build, zip contents, installer SHA-256 and
@@ -191,7 +191,7 @@ uploading. Without the flag the script also requires a higher build than the one
 published, signs the installer with the same Keychain Ed25519 key as the macOS
 update (`packaging/windows/feed.mjs`), uploads it as
 `JiGuang-Negative-Lab-<version>-<build>-Windows-x64.exe` to
-`root@64.81.112.34:/var/www/updates/negative-lab-windows/`, stages a copy for the
+`root@apps.jiguang.fun:/var/www/updates/negative-lab-windows/`, stages a copy for the
 website and checks its SHA-256, renames that copy to `JiGuang-Negative-Lab-Setup.exe`
 and `update.json` into place, and checks what the server serves. `--installer PATH` uses a local
 installer with the same file name instead of the Release download, and
